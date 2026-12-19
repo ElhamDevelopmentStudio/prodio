@@ -15,6 +15,7 @@ import {
   type MarketingAsset,
   type VolumeChapterStyle,
 } from "../lib/ipc";
+import { ChapterTimeline } from "./ChapterTimeline";
 
 export type InspectorTab =
   | "tracks"
@@ -358,24 +359,11 @@ export function BookInspector({
       )}
 
       {tab === "chapters" && (
-        <div className="list-surface" data-testid="inspector-tab-chapters">
-          {book.chapters.length === 0 ? (
-            <div style={{ padding: 24, textAlign: "center" }}>
-              <p className="muted">No chapters defined yet.</p>
-            </div>
-          ) : (
-            book.chapters.map((ch, idx) => (
-              <div key={ch.id} className="list-row">
-                <strong style={{ fontSize: 13 }}>
-                  {String(idx + 1).padStart(2, "0")}. {ch.title}
-                </strong>
-                <span className="mono muted" style={{ fontSize: 12 }}>
-                  {(ch.startMs / 1000).toFixed(1)}s → {(ch.endMs / 1000).toFixed(1)}s
-                </span>
-              </div>
-            ))
-          )}
-        </div>
+        <ChapterTimeline
+          book={book}
+          onUpdateBook={onUpdateBook}
+          onNotify={onNotify}
+        />
       )}
 
       {tab === "metadata" && (

@@ -194,7 +194,20 @@ describe("Prodio Studio", () => {
     expect(screen.getByTestId("inspector-tab-tracks")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: /Chapters & Timeline/i }));
-    expect(screen.getByTestId("inspector-tab-chapters")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("inspector-tab-chapters")).toBeInTheDocument();
+      expect(screen.getByTestId("waveform-canvas")).toBeInTheDocument();
+    });
+
+    // Split a chapter at the waveform cursor and merge it back
+    fireEvent.click(screen.getByRole("button", { name: /Split at Cursor/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Chapter 2 title")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Merge/i }));
+    await waitFor(() => {
+      expect(screen.queryByLabelText("Chapter 2 title")).not.toBeInTheDocument();
+    });
 
     fireEvent.click(screen.getByRole("tab", { name: /Metadata & AI/i }));
     expect(screen.getByTestId("inspector-tab-metadata")).toBeInTheDocument();

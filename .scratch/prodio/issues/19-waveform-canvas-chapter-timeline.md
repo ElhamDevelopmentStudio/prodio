@@ -4,9 +4,9 @@
 
 **Blocked by:** 16: Book Inspector Shell & Native `.abproj` Open / Save Dialogs
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `Chapters & Timeline` loads waveform peaks via `get_waveform_peaks` with skeleton loading state and renders an interactive monochrome waveform canvas
-- [ ] Users can split a chapter at a timestamp, adjust boundaries, rename inline, merge with next chapter, or delete (with confirmation) while maintaining contiguous timestamps
-- [ ] All chapter mutations persist to the active book and record rollback snapshots in Studio History
-- [ ] Frontend tests verify waveform rendering and chapter split/rename/merge flows
+- [x] `Chapters & Timeline` loads waveform peaks via `get_waveform_peaks` with skeleton loading state and renders an interactive monochrome waveform canvas
+- [x] Users can split a chapter at a timestamp, adjust boundaries, rename inline, merge with next chapter, or delete (with confirmation) while maintaining contiguous timestamps
+- [x] All chapter mutations persist to the active book and record rollback snapshots in Studio History
+- [x] Frontend tests verify waveform rendering and chapter split/rename/merge flows

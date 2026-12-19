@@ -165,6 +165,12 @@ export interface VolumeAssembly {
   totalDurationMs: number;
 }
 
+export interface WaveformPeaks {
+  durationMs: number;
+  sampleRate: number;
+  peaks: number[];
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -458,5 +464,15 @@ export const ipc = {
       style: params.style,
       binding: params.binding,
     });
+  },
+
+  async getWaveformPeaks(path: string, buckets = 160): Promise<WaveformPeaks> {
+    if (!isTauriRuntime()) {
+      const peaks = Array.from({ length: buckets }, (_, i) =>
+        Math.max(0.08, Math.abs(Math.sin(i * 0.27) * 0.75 + Math.cos(i * 0.11) * 0.2))
+      );
+      return { durationMs: 420_000, sampleRate: 44100, peaks };
+    }
+    return invoke<WaveformPeaks>("get_waveform_peaks", { path, buckets });
   },
 };
