@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Cargo workspace compiles with `prodio-core` (zero Tauri dependency), `prodio-cli`, and `src-tauri`
-- [ ] `.abproj` v1 JSON schema creates, saves, and loads losslessly without mutating source paths
-- [ ] Monochrome Tauri v2 frontend renders the 5-item sidebar (`Studio`, `Intros & Templates`, `Watch Folders`, `Queue`, `Settings`) with the Prodio SVG mark and typed IPC bridge (`src/lib/ipc.ts`)
-- [ ] Core seam tests, CLI smoke test, and frontend typecheck + build all pass
+- [x] Cargo workspace compiles with `prodio-core` (zero Tauri dependency), `prodio-cli`, and `src-tauri`
+- [x] `.abproj` v1 JSON schema creates, saves, and loads losslessly without mutating source paths
+- [x] Monochrome Tauri v2 frontend renders the 5-item sidebar (`Studio`, `Intros & Templates`, `Watch Folders`, `Queue`, `Settings`) with the Prodio SVG mark and typed IPC bridge (`src/lib/ipc.ts`)
+- [x] Core seam tests, CLI smoke test, and frontend typecheck + build all pass
