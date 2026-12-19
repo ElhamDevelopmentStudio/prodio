@@ -1,6 +1,7 @@
 pub mod error;
 pub mod export;
 pub mod ingest;
+pub mod metadata;
 pub mod project;
 pub mod queue;
 
@@ -13,6 +14,10 @@ pub use export::{
 pub use ingest::{
     exclude_broken, scan_paths, IngestGrouping, IngestIssue, IngestIssueKind, IngestReport,
     ScannedBook, ScannedTrack,
+};
+pub use metadata::{
+    apply_metadata_profile, clean_slate_strip_tags, expand_tokens, fetch_metadata_candidates,
+    HttpTransport, MetadataCandidate, MetadataProfile, MetadataSource,
 };
 pub use project::{Book, Chapter, Metadata, Project, SourceFile, Volume, ABPROJ_SCHEMA_VERSION};
 pub use queue::{BatchQueue, JobState, JobStatus};

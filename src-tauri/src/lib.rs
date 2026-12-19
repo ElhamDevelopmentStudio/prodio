@@ -2,8 +2,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use prodio_core::{
-    exclude_broken, export_multi, plan_export, scan_paths, BatchQueue, ExportPlan, ExportRequest,
-    IngestReport, JobStatus, MultiExportReport, MultiExportRequest, Project, ABPROJ_SCHEMA_VERSION,
+    apply_metadata_profile, clean_slate_strip_tags, exclude_broken, export_multi, plan_export,
+    scan_paths, BatchQueue, ExportPlan, ExportRequest, IngestReport, JobStatus, Metadata,
+    MetadataProfile, MultiExportReport, MultiExportRequest, Project, ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -128,6 +129,17 @@ fn cancel_job(job_id: String, state: State<'_, AppState>) -> bool {
     state.queue.cancel(&job_id)
 }
 
+#[tauri::command]
+fn apply_metadata_template(metadata: Metadata, profile: MetadataProfile) -> Metadata {
+    apply_metadata_profile(&metadata, &profile)
+}
+
+#[tauri::command]
+fn clean_slate_file(path: String) -> Result<usize, ApiError> {
+    let removed = clean_slate_strip_tags(&PathBuf::from(path))?;
+    Ok(removed)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let default_threads = std::thread::available_parallelism()
@@ -151,6 +163,8 @@ pub fn run() {
             set_queue_paused,
             set_max_threads,
             cancel_job,
+            apply_metadata_template,
+            clean_slate_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Prodio desktop application");

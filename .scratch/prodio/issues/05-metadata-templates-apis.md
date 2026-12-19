@@ -4,9 +4,9 @@
 
 **Blocked by:** 02: Drag-and-Drop Ingestion, Natural Sorting & Pre-Flight Integrity Audit
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Public metadata fetchers (Audnexus, Open Library, Google Books, Hardcover) run behind the mockable HTTP transport seam and map into Prodio's canonical metadata model
-- [ ] Reusable metadata profiles expand dynamic tokens deterministically and persist in app config / `.abproj`
-- [ ] Clean Slate stripper wipes stray comments, URLs, and legacy tags losslessly via `lofty`
-- [ ] Inspector `Metadata` tab and `Intros & Templates` screen support fetching, template application, and Clean Slate
+- [x] Public metadata fetchers (Audnexus, Open Library, Google Books, Hardcover) run behind the mockable HTTP transport seam and map into Prodio's canonical metadata model
+- [x] Reusable metadata profiles expand dynamic tokens deterministically and persist in app config / `.abproj`
+- [x] Clean Slate stripper wipes stray comments, URLs, and legacy tags losslessly via `lofty`
+- [x] Inspector `Metadata` tab and `Intros & Templates` screen support fetching, template application, and Clean Slate
