@@ -44,7 +44,7 @@ pub use ingest::{
 };
 pub use metadata::{
     apply_metadata_profile, clean_slate_strip_tags, expand_tokens, fetch_metadata_candidates,
-    HttpTransport, MetadataCandidate, MetadataProfile, MetadataSource,
+    HttpTransport, MetadataCandidate, MetadataProfile, MetadataSource, ReqwestHttpTransport,
 };
 pub use packaging::{
     assemble_volume, IntroOutroBinding, MarketingAsset, MarketingAssetKind, VolumeAssembly,

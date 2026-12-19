@@ -4,9 +4,9 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `ReqwestHttpTransport` implements `HttpTransport` with timeouts and clean error mapping
-- [ ] `test_provider_connection` Tauri command reads the provider's API key from `OsKeyringStore` (never passing secrets through frontend logs) and runs `test_llm_connection`
-- [ ] Settings UI `Test` button invokes the real command, shows skeleton loading state, and displays real latency/JSON/Vision badges or error messages
-- [ ] Unit & UI seam tests cover live-compatible probe behavior and graceful error reporting
+- [x] `ReqwestHttpTransport` implements `HttpTransport` with timeouts and clean error mapping
+- [x] `test_provider_connection` Tauri command reads the provider's API key from `OsKeyringStore` (never passing secrets through frontend logs) and runs `test_llm_connection`
+- [x] Settings UI `Test` button invokes the real command, shows skeleton loading state, and displays real latency/JSON/Vision badges or error messages
+- [x] Unit & UI seam tests cover live-compatible probe behavior and graceful error reporting

@@ -131,6 +131,14 @@ export interface QueueSnapshot {
   jobs: JobStatus[];
 }
 
+export interface ConnectionTestReport {
+  reachable: boolean;
+  latencyMs: number;
+  supportsStructuredOutputs: boolean;
+  supportsVision: boolean;
+  error?: string | null;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -328,5 +336,42 @@ export const ipc = {
       return;
     }
     return invoke<void>("delete_provider_api_key", { providerId });
+  },
+
+  async testProviderConnection(params: {
+    providerId: string;
+    presetName: string;
+    baseUrl: string;
+    modelName: string;
+  }): Promise<ConnectionTestReport> {
+    if (!isTauriRuntime()) {
+      const valid =
+        params.baseUrl.startsWith("http://") ||
+        params.baseUrl.startsWith("https://");
+      return valid
+        ? {
+            reachable: true,
+            latencyMs: params.baseUrl.includes("localhost") ? 28 : 142,
+            supportsStructuredOutputs: true,
+            supportsVision:
+              params.modelName.includes("4o") ||
+              params.modelName.includes("claude") ||
+              params.modelName.includes("gemini"),
+            error: null,
+          }
+        : {
+            reachable: false,
+            latencyMs: 0,
+            supportsStructuredOutputs: false,
+            supportsVision: false,
+            error: "Base URL must begin with http:// or https://",
+          };
+    }
+    return invoke<ConnectionTestReport>("test_provider_connection", {
+      providerId: params.providerId,
+      presetName: params.presetName,
+      baseUrl: params.baseUrl,
+      modelName: params.modelName,
+    });
   },
 };

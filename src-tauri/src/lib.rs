@@ -4,10 +4,11 @@ use std::sync::Arc;
 use prodio_core::{
     apply_metadata_profile, assemble_volume, auto_split_chapters, clean_slate_strip_tags,
     exclude_broken, export_multi, extract_waveform_peaks, plan_export, render_square_cover,
-    scan_paths, BatchQueue, Book, Chapter, CoverRecipe, ExportPlan, ExportRequest, IngestReport,
-    IntroOutroBinding, JobStatus, Metadata, MetadataProfile, MultiExportReport, MultiExportRequest,
-    OsKeyringStore, Project, SecretStore, SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle,
-    WaveformPeaks, ABPROJ_SCHEMA_VERSION,
+    scan_paths, test_llm_connection, BatchQueue, Book, Chapter, ConnectionTestReport, CoverRecipe,
+    ExportPlan, ExportRequest, IngestReport, IntroOutroBinding, JobStatus, LlmProviderConfig,
+    Metadata, MetadataProfile, MultiExportReport, MultiExportRequest, OsKeyringStore, Project,
+    ReqwestHttpTransport, SearchProviderKind, SecretStore, SilenceSplitConfig, VolumeAssembly,
+    VolumeChapterStyle, WaveformPeaks, ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -192,6 +193,34 @@ fn delete_provider_api_key(provider_id: String) -> Result<(), ApiError> {
     Ok(())
 }
 
+#[tauri::command]
+async fn test_provider_connection(
+    provider_id: String,
+    preset_name: String,
+    base_url: String,
+    model_name: String,
+) -> Result<ConnectionTestReport, ApiError> {
+    let report = tokio::task::spawn_blocking(move || -> Result<ConnectionTestReport, ApiError> {
+        let transport = ReqwestHttpTransport::new()?;
+        let key = format!("llm_provider:{provider_id}");
+        let secret = OsKeyringStore.get_secret(&key).unwrap_or(None);
+        let cfg = LlmProviderConfig {
+            preset_name,
+            base_url,
+            model_name,
+            search_provider: SearchProviderKind::BuiltInBookApis,
+            max_concurrent_requests: 1,
+        };
+        Ok(test_llm_connection(&cfg, secret.as_deref(), &transport))
+    })
+    .await
+    .map_err(|e| ApiError {
+        code: "JOIN_ERROR".to_string(),
+        message: e.to_string(),
+    })??;
+    Ok(report)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let default_threads = std::thread::available_parallelism()
@@ -225,6 +254,7 @@ pub fn run() {
             save_provider_api_key,
             has_provider_api_key,
             delete_provider_api_key,
+            test_provider_connection,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Prodio desktop application");

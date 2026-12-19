@@ -310,43 +310,57 @@ export function SettingsView({
 
   async function handleTestConnection(provider: NamedLlmProvider) {
     setTestingId(provider.id);
-    await new Promise((r) => setTimeout(r, 200));
-
-    const validUrl =
-      provider.baseUrl.startsWith("http://") ||
-      provider.baseUrl.startsWith("https://");
-
-    const result = validUrl
-      ? {
-          ok: true,
-          latencyMs: provider.baseUrl.includes("localhost") ? 28 : 142,
-          jsonMode: true,
-          vision:
-            provider.modelName.includes("4o") ||
-            provider.modelName.includes("claude") ||
-            provider.modelName.includes("vision") ||
-            provider.modelName.includes("gemini"),
-        }
-      : {
-          ok: false,
-          latencyMs: 0,
-          jsonMode: false,
-          vision: false,
-          error: "Base URL must begin with http:// or https://",
-        };
-
-    const nextProviders = settings.providers.map((p) =>
-      p.id === provider.id ? { ...p, lastTest: result } : p
-    );
-    onUpdateSettings(
-      { ...settings, providers: nextProviders },
-      "Tested AI Connection",
-      result.ok
-        ? `"${provider.name}" responded in ${result.latencyMs}ms`
-        : `"${provider.name}" failed: ${result.error}`,
-      false
-    );
-    setTestingId(null);
+    try {
+      const report = await ipc.testProviderConnection({
+        providerId: provider.id,
+        presetName: provider.presetName,
+        baseUrl: provider.baseUrl,
+        modelName: provider.modelName,
+      });
+      const result = {
+        ok: report.reachable,
+        latencyMs: report.latencyMs,
+        jsonMode: report.supportsStructuredOutputs,
+        vision: report.supportsVision,
+        error: report.error ?? undefined,
+      };
+      const nextProviders = settings.providers.map((p) =>
+        p.id === provider.id ? { ...p, lastTest: result } : p
+      );
+      onUpdateSettings(
+        { ...settings, providers: nextProviders },
+        "Tested AI Connection",
+        result.ok
+          ? `"${provider.name}" responded in ${result.latencyMs}ms`
+          : `"${provider.name}" failed: ${result.error ?? "Unreachable"}`,
+        false
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Connection test failed";
+      const nextProviders = settings.providers.map((p) =>
+        p.id === provider.id
+          ? {
+              ...p,
+              lastTest: {
+                ok: false,
+                latencyMs: 0,
+                jsonMode: false,
+                vision: false,
+                error: message,
+              },
+            }
+          : p
+      );
+      onUpdateSettings(
+        { ...settings, providers: nextProviders },
+        "Tested AI Connection",
+        `"${provider.name}" failed: ${message}`,
+        false
+      );
+    } finally {
+      setTestingId(null);
+    }
   }
 
   return (

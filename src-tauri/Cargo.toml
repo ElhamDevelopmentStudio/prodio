@@ -16,3 +16,4 @@ prodio-core = { path = "../crates/prodio-core" }
 serde.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+tokio.workspace = true

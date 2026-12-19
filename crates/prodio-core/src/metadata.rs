@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
+use std::time::Duration;
 
 use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
@@ -16,6 +17,64 @@ pub trait HttpTransport: Send + Sync {
         headers: &HashMap<String, String>,
         body: &Value,
     ) -> Result<Value>;
+}
+
+pub struct ReqwestHttpTransport {
+    client: reqwest::blocking::Client,
+}
+
+impl ReqwestHttpTransport {
+    pub fn new() -> Result<Self> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .user_agent("Prodio/0.1 (Desktop Audiobook Studio)")
+            .build()
+            .map_err(|e| ProdioError::InvalidProject(format!("http client init failed: {e}")))?;
+        Ok(Self { client })
+    }
+}
+
+impl HttpTransport for ReqwestHttpTransport {
+    fn get_json(&self, url: &str) -> Result<Value> {
+        let resp = self
+            .client
+            .get(url)
+            .send()
+            .map_err(|e| ProdioError::InvalidProject(format!("HTTP GET failed: {e}")))?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(ProdioError::InvalidProject(format!(
+                "HTTP GET {url} returned status {status}"
+            )));
+        }
+        resp.json::<Value>()
+            .map_err(|e| ProdioError::InvalidProject(format!("Invalid JSON response: {e}")))
+    }
+
+    fn post_json(
+        &self,
+        url: &str,
+        headers: &HashMap<String, String>,
+        body: &Value,
+    ) -> Result<Value> {
+        let mut req = self.client.post(url).json(body);
+        for (k, v) in headers {
+            req = req.header(k, v);
+        }
+        let resp = req
+            .send()
+            .map_err(|e| ProdioError::InvalidProject(format!("HTTP POST failed: {e}")))?;
+        let status = resp.status();
+        if !status.is_success() {
+            let err_body = resp.text().unwrap_or_default();
+            return Err(ProdioError::InvalidProject(format!(
+                "HTTP {status}: {}",
+                err_body.chars().take(180).collect::<String>()
+            )));
+        }
+        resp.json::<Value>()
+            .map_err(|e| ProdioError::InvalidProject(format!("Invalid JSON response: {e}")))
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
