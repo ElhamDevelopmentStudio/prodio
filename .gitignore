@@ -17,8 +17,7 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Temp / Sidecar downloads / Promo build artifacts
+# Temp / Sidecar downloads
 *.tmp
 *.log
 src-tauri/binaries/ffmpeg-*
-brag-output/
