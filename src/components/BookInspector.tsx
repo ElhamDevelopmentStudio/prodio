@@ -17,6 +17,7 @@ import {
   type VolumeChapterStyle,
 } from "../lib/ipc";
 import { ChapterTimeline } from "./ChapterTimeline";
+import { CoverStudioTab } from "./CoverStudioTab";
 import { MetadataTab } from "./MetadataTab";
 
 export type InspectorTab =
@@ -389,14 +390,7 @@ export function BookInspector({
         />
       )}
 
-      {tab === "cover" && (
-        <div className="card" data-testid="inspector-tab-cover">
-          <strong style={{ fontSize: 14 }}>Cover Studio</strong>
-          <p className="muted" style={{ marginTop: 6 }}>
-            Square 1:1 cover studio & multi-source cover finder ready for wiring.
-          </p>
-        </div>
-      )}
+      {tab === "cover" && <CoverStudioTab book={book} onNotify={onNotify} />}
 
       {tab === "export" && (
         <div className="card" data-testid="inspector-tab-export">

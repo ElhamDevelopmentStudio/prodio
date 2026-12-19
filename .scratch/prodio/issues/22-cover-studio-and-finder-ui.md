@@ -4,9 +4,9 @@
 
 **Blocked by:** 16: Book Inspector Shell & Native `.abproj` Open / Save Dialogs, 17: Live HTTP Transport (`reqwest`) & Real Keychain-Backed Connection Tester
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `find_cover_candidates` Tauri command fetches and ranks cover art via `ReqwestHttpTransport`
-- [ ] Inspector `Cover Studio` tab displays the `#1 AI Recommendation` hero, runner-up gallery strip, custom image Finder picker, `Blur Pad` vs `Center Crop` toggle, `2400x2400`/`3000x3000` resolution picker, badge text, and corner watermark toggle
-- [ ] Live cover rendering invokes `render_cover_preview` and stores the cover recipe non-destructively on the book
-- [ ] Seam tests verify candidate selection, square-padding toggle, and badge recipe updates
+- [x] `find_cover_candidates` Tauri command fetches and ranks cover art via `ReqwestHttpTransport`
+- [x] Inspector `Cover Studio` tab displays the `#1 AI Recommendation` hero, runner-up gallery strip, custom image Finder picker, `Blur Pad` vs `Center Crop` toggle, `2400x2400`/`3000x3000` resolution picker, badge text, and corner watermark toggle
+- [x] Live cover rendering invokes `render_cover_preview` and stores the cover recipe non-destructively on the book
+- [x] Seam tests verify candidate selection, square-padding toggle, and badge recipe updates

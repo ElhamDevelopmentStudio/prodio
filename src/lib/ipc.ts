@@ -196,6 +196,23 @@ export interface MetadataCandidate {
   runtimeSecs?: number | null;
 }
 
+export interface CoverCandidate {
+  url: string;
+  source: string;
+  width: number;
+  height: number;
+  hasRetailSticker?: boolean | null;
+  score: number;
+  reasons: string[];
+}
+
+export interface CoverRecipe {
+  targetSize: number;
+  fitMode: "blurPad" | "centerCrop";
+  badgeText?: string | null;
+  cornerWatermark: boolean;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -566,5 +583,25 @@ export const ipc = {
       return 1;
     }
     return invoke<number>("clean_slate_file", { path });
+  },
+
+  async findCoverCandidates(query: string): Promise<CoverCandidate[]> {
+    if (!isTauriRuntime()) {
+      return [
+        {
+          url: "https://is1-ssl.mzstatic.com/image/thumb/1400x1400bb.jpg",
+          source: "iTunes / Apple Books",
+          width: 1400,
+          height: 1400,
+          hasRetailSticker: false,
+          score: 100,
+          reasons: [
+            "Ideal audiobook resolution (1400-3000px)",
+            "1:1 square audiobook aspect ratio",
+          ],
+        },
+      ];
+    }
+    return invoke<CoverCandidate[]>("find_cover_candidates", { query });
   },
 };
