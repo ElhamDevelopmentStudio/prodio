@@ -6,6 +6,7 @@ pub mod metadata;
 pub mod packaging;
 pub mod project;
 pub mod queue;
+pub mod timeline;
 
 pub use cover::{render_square_cover, CoverFitMode, CoverRecipe};
 pub use error::{ProdioError, Result};
@@ -28,3 +29,7 @@ pub use packaging::{
 };
 pub use project::{Book, Chapter, Metadata, Project, SourceFile, Volume, ABPROJ_SCHEMA_VERSION};
 pub use queue::{BatchQueue, JobState, JobStatus};
+pub use timeline::{
+    extract_waveform_peaks, merge_chapters, move_chapter_boundary, rename_chapter,
+    split_chapter_at, WaveformPeaks,
+};

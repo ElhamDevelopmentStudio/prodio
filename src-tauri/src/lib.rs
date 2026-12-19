@@ -3,10 +3,10 @@ use std::sync::Arc;
 
 use prodio_core::{
     apply_metadata_profile, assemble_volume, clean_slate_strip_tags, exclude_broken, export_multi,
-    plan_export, render_square_cover, scan_paths, BatchQueue, Book, CoverRecipe, ExportPlan,
-    ExportRequest, IngestReport, IntroOutroBinding, JobStatus, Metadata, MetadataProfile,
-    MultiExportReport, MultiExportRequest, Project, VolumeAssembly, VolumeChapterStyle,
-    ABPROJ_SCHEMA_VERSION,
+    extract_waveform_peaks, plan_export, render_square_cover, scan_paths, BatchQueue, Book,
+    CoverRecipe, ExportPlan, ExportRequest, IngestReport, IntroOutroBinding, JobStatus, Metadata,
+    MetadataProfile, MultiExportReport, MultiExportRequest, Project, VolumeAssembly,
+    VolumeChapterStyle, WaveformPeaks, ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -158,6 +158,12 @@ fn assemble_volume_cmd(
     assemble_volume(title, &books, style, &binding)
 }
 
+#[tauri::command]
+fn get_waveform_peaks(path: String, buckets: usize) -> Result<WaveformPeaks, ApiError> {
+    let wf = extract_waveform_peaks(&PathBuf::from(path), buckets)?;
+    Ok(wf)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let default_threads = std::thread::available_parallelism()
@@ -185,6 +191,7 @@ pub fn run() {
             clean_slate_file,
             render_cover_preview,
             assemble_volume_cmd,
+            get_waveform_peaks,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Prodio desktop application");
