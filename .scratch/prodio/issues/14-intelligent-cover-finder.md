@@ -4,9 +4,9 @@
 
 **Blocked by:** 06: Cover Art Studio (1:1 Square Blur-Pad & Vector Badges), 12: BYOK LLM & Search Provider Settings (OS Keychain + Connection Tester)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Multi-source cover fetcher pulls and deduplicates candidate images from Open Library, Google Books, iTunes/Apple Books, Audnexus, and web search
-- [ ] Quality scorer ranks candidates deterministically by resolution and 1:1 aspect ratio, plus optional Vision-model penalty for promotional stickers/watermarks
-- [ ] Cover Studio UI displays the `#1 AI Recommendation` hero, horizontal runner-up strip, custom drop slot, and `Generate Square Padding` toggle
-- [ ] Seam tests verify ranking order, deduplication, graceful Vision fallback, and cover selection persistence
+- [x] Multi-source cover fetcher pulls and deduplicates candidate images from Open Library, Google Books, iTunes/Apple Books, Audnexus, and web search
+- [x] Quality scorer ranks candidates deterministically by resolution and 1:1 aspect ratio, plus optional Vision-model penalty for promotional stickers/watermarks
+- [x] Cover Studio UI displays the `#1 AI Recommendation` hero, horizontal runner-up strip, custom drop slot, and `Generate Square Padding` toggle
+- [x] Seam tests verify ranking order, deduplication, graceful Vision fallback, and cover selection persistence

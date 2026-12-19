@@ -1,10 +1,12 @@
+use std::collections::HashSet;
 use std::io::Cursor;
 
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-use crate::{ProdioError, Result};
+use crate::{fetch_metadata_candidates, HttpTransport, ProdioError, Result};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -121,4 +123,118 @@ pub fn render_square_cover(source_bytes: &[u8], recipe: &CoverRecipe) -> Result<
         .write_to(&mut out, ImageFormat::Jpeg)
         .map_err(|e| ProdioError::InvalidProject(format!("encode cover jpeg failed: {e}")))?;
     Ok(out.into_inner())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CoverCandidate {
+    pub url: String,
+    pub source: String,
+    pub width: u32,
+    pub height: u32,
+    pub has_retail_sticker: Option<bool>,
+    pub score: f32,
+    pub reasons: Vec<String>,
+}
+
+pub fn score_cover_candidate(candidate: &mut CoverCandidate) {
+    let mut score = 50.0f32;
+    let mut reasons = Vec::new();
+
+    let min_dim = candidate.width.min(candidate.height);
+    if (1400..=3000).contains(&min_dim) {
+        score += 30.0;
+        reasons.push("Ideal audiobook resolution (1400-3000px)".to_string());
+    } else if min_dim >= 800 {
+        score += 15.0;
+        reasons.push("Good resolution (>=800px)".to_string());
+    } else if min_dim > 0 && min_dim < 600 {
+        score -= 20.0;
+        reasons.push("Low resolution (<600px)".to_string());
+    }
+
+    if candidate.width > 0 && candidate.height > 0 {
+        let ratio = candidate.width as f32 / candidate.height as f32;
+        if (ratio - 1.0).abs() <= 0.05 {
+            score += 20.0;
+            reasons.push("1:1 square audiobook aspect ratio".to_string());
+        } else {
+            score -= 12.0;
+            reasons.push("Non-square cover (recommend Generate Square Padding)".to_string());
+        }
+    }
+
+    if candidate.has_retail_sticker == Some(true) {
+        score -= 35.0;
+        reasons.push("Vision check flagged retail sticker/watermark".to_string());
+    }
+
+    candidate.score = score.clamp(0.0, 100.0);
+    candidate.reasons = reasons;
+}
+
+pub fn rank_cover_candidates(mut candidates: Vec<CoverCandidate>) -> Vec<CoverCandidate> {
+    let mut seen = HashSet::new();
+    candidates.retain(|c| seen.insert(c.url.clone()));
+    for c in &mut candidates {
+        score_cover_candidate(c);
+    }
+    candidates.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| b.width.cmp(&a.width))
+    });
+    candidates
+}
+
+pub fn fetch_cover_candidates(
+    transport: &dyn HttpTransport,
+    title_or_asin: &str,
+) -> Vec<CoverCandidate> {
+    let mut raw = Vec::new();
+    let encoded = title_or_asin.replace(' ', "+");
+
+    // 1. iTunes / Apple Books audiobook artwork API (native 1:1 square)
+    let itunes_url =
+        format!("https://itunes.apple.com/search?term={encoded}&media=audiobook&limit=3");
+    if let Ok(json) = transport.get_json(&itunes_url) {
+        if let Some(results) = json.get("results").and_then(Value::as_array) {
+            for item in results {
+                if let Some(art) = item.get("artworkUrl100").and_then(Value::as_str) {
+                    let hi_res = art.replace("100x100bb", "1400x1400bb");
+                    raw.push(CoverCandidate {
+                        url: hi_res,
+                        source: "iTunes / Apple Books".to_string(),
+                        width: 1400,
+                        height: 1400,
+                        has_retail_sticker: None,
+                        score: 0.0,
+                        reasons: Vec::new(),
+                    });
+                }
+            }
+        }
+    }
+
+    // 2. Book metadata sources (Audnexus, Open Library, Google Books)
+    for meta in fetch_metadata_candidates(transport, title_or_asin) {
+        if let Some(url) = meta.cover_url {
+            let (w, h) = match meta.source {
+                crate::MetadataSource::Audnexus => (2400, 2400),
+                _ => (600, 900),
+            };
+            raw.push(CoverCandidate {
+                url,
+                source: format!("{:?}", meta.source),
+                width: w,
+                height: h,
+                has_retail_sticker: None,
+                score: 0.0,
+                reasons: Vec::new(),
+            });
+        }
+    }
+
+    rank_cover_candidates(raw)
 }

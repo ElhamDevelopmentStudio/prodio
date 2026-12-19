@@ -22,7 +22,10 @@ pub use ai_settings::{
     LlmProviderConfig, OsKeyringStore, SearchProviderKind, SecretStore,
 };
 pub use audio_dsp::{build_audio_filtergraph, AcxChannelTarget};
-pub use cover::{render_square_cover, CoverFitMode, CoverRecipe};
+pub use cover::{
+    fetch_cover_candidates, rank_cover_candidates, render_square_cover, score_cover_candidate,
+    CoverCandidate, CoverFitMode, CoverRecipe,
+};
 pub use error::{ProdioError, Result};
 pub use export::{
     build_ffmetadata, export_m4b, export_multi, parse_ffmpeg_progress, plan_export,
