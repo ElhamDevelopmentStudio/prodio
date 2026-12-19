@@ -1,3 +1,4 @@
+pub mod cover;
 pub mod error;
 pub mod export;
 pub mod ingest;
@@ -5,6 +6,7 @@ pub mod metadata;
 pub mod project;
 pub mod queue;
 
+pub use cover::{render_square_cover, CoverFitMode, CoverRecipe};
 pub use error::{ProdioError, Result};
 pub use export::{
     build_ffmetadata, export_m4b, export_multi, parse_ffmpeg_progress, plan_export,

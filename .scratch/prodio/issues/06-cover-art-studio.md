@@ -4,9 +4,9 @@
 
 **Blocked by:** 05: Metadata Override, Clean-Slate Stripper, Templates & Public Book APIs
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Pure-Rust image pipeline (`image` + blur pad + badge overlay) outputs exact `2400x2400` or `3000x3000` 1:1 JPEG/PNG covers
-- [ ] Optional badges ("Complete Series", "Volume 1", custom label, corner Prodio/platform watermark) composite cleanly
-- [ ] Cover recipe persists non-destructively in `.abproj` and embeds into exported audio / standalone `cover.jpg`
-- [ ] Inspector `Cover Studio` tab renders live preview, square-padding toggle, badge toggles, and custom image drop slot
+- [x] Pure-Rust image pipeline (`image` + blur pad + badge overlay) outputs exact `2400x2400` or `3000x3000` 1:1 JPEG/PNG covers
+- [x] Optional badges ("Complete Series", "Volume 1", custom label, corner Prodio/platform watermark) composite cleanly
+- [x] Cover recipe persists non-destructively in `.abproj` and embeds into exported audio / standalone `cover.jpg`
+- [x] Inspector `Cover Studio` tab renders live preview, square-padding toggle, badge toggles, and custom image drop slot

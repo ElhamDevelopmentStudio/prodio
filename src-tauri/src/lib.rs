@@ -3,8 +3,9 @@ use std::sync::Arc;
 
 use prodio_core::{
     apply_metadata_profile, clean_slate_strip_tags, exclude_broken, export_multi, plan_export,
-    scan_paths, BatchQueue, ExportPlan, ExportRequest, IngestReport, JobStatus, Metadata,
-    MetadataProfile, MultiExportReport, MultiExportRequest, Project, ABPROJ_SCHEMA_VERSION,
+    render_square_cover, scan_paths, BatchQueue, CoverRecipe, ExportPlan, ExportRequest,
+    IngestReport, JobStatus, Metadata, MetadataProfile, MultiExportReport, MultiExportRequest,
+    Project, ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -140,6 +141,12 @@ fn clean_slate_file(path: String) -> Result<usize, ApiError> {
     Ok(removed)
 }
 
+#[tauri::command]
+fn render_cover_preview(source_bytes: Vec<u8>, recipe: CoverRecipe) -> Result<Vec<u8>, ApiError> {
+    let rendered = render_square_cover(&source_bytes, &recipe)?;
+    Ok(rendered)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let default_threads = std::thread::available_parallelism()
@@ -165,6 +172,7 @@ pub fn run() {
             cancel_job,
             apply_metadata_template,
             clean_slate_file,
+            render_cover_preview,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Prodio desktop application");
