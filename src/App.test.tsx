@@ -79,4 +79,20 @@ describe("Prodio Studio", () => {
 
     scanSpy.mockRestore();
   });
+
+  it("renders Queue controls with pause/resume and CPU thread slider", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Queue" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("queue-panel")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Pause Queue" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Resume Queue" })
+      ).toBeInTheDocument();
+    });
+  });
 });

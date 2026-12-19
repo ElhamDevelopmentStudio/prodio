@@ -4,9 +4,9 @@
 
 **Blocked by:** 02: Drag-and-Drop Ingestion, Natural Sorting & Pre-Flight Integrity Audit
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Export planner automatically detects lossless pass-through vs. transcode required
-- [ ] FFmpeg runner parses `-progress pipe:1` for accurate percent and ETA, supporting M4B (AAC) with embedded chapter markers
-- [ ] Concurrent job queue (`tokio` + `rayon`) enforces `max_cpu_threads` and supports pause, resume, and cancellation
-- [ ] `prodio-cli pack` and the Tauri Queue screen / bottom drawer execute and display live progress end-to-end
+- [x] Export planner automatically detects lossless pass-through vs. transcode required
+- [x] FFmpeg runner parses `-progress pipe:1` for accurate percent and ETA, supporting M4B (AAC) with embedded chapter markers
+- [x] Concurrent job queue (`tokio` + `rayon`) enforces `max_cpu_threads` and supports pause, resume, and cancellation
+- [x] `prodio-cli pack` and the Tauri Queue screen / bottom drawer execute and display live progress end-to-end

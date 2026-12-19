@@ -101,6 +101,35 @@ export interface IngestReport {
   extractedDir?: string | null;
 }
 
+export type JobState =
+  | "queued"
+  | "running"
+  | "paused"
+  | "completed"
+  | "cancelled"
+  | "failed";
+
+export interface ExportProgress {
+  percent: number;
+  outTimeMs: number;
+  etaSecs?: number | null;
+  stage: string;
+}
+
+export interface JobStatus {
+  id: string;
+  label: string;
+  state: JobState;
+  progress: ExportProgress;
+  error?: string | null;
+}
+
+export interface QueueSnapshot {
+  maxThreads: number;
+  paused: boolean;
+  jobs: JobStatus[];
+}
+
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -175,5 +204,33 @@ export const ipc = {
       };
     }
     return invoke<IngestReport>("exclude_broken_inputs", { report });
+  },
+
+  async getQueueSnapshot(): Promise<QueueSnapshot> {
+    if (!isTauriRuntime()) {
+      return { maxThreads: 4, paused: false, jobs: [] };
+    }
+    return invoke<QueueSnapshot>("get_queue_snapshot");
+  },
+
+  async setQueuePaused(paused: boolean): Promise<QueueSnapshot> {
+    if (!isTauriRuntime()) {
+      return { maxThreads: 4, paused, jobs: [] };
+    }
+    return invoke<QueueSnapshot>("set_queue_paused", { paused });
+  },
+
+  async setMaxThreads(threads: number): Promise<QueueSnapshot> {
+    if (!isTauriRuntime()) {
+      return { maxThreads: threads, paused: false, jobs: [] };
+    }
+    return invoke<QueueSnapshot>("set_max_threads", { threads });
+  },
+
+  async enqueueJob(label: string): Promise<string> {
+    if (!isTauriRuntime()) {
+      return crypto.randomUUID();
+    }
+    return invoke<string>("enqueue_job", { label });
   },
 };

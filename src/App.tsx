@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { ipc, type AppInfo, type IngestReport, type Project } from "./lib/ipc";
+import {
+  ipc,
+  type AppInfo,
+  type IngestReport,
+  type Project,
+  type QueueSnapshot,
+} from "./lib/ipc";
 
 export type NavSection =
   | "studio"
@@ -44,9 +50,15 @@ export function App() {
   const [pathInput, setPathInput] = useState("");
   const [ingestReport, setIngestReport] = useState<IngestReport | null>(null);
   const [showPreflight, setShowPreflight] = useState(false);
+  const [queue, setQueue] = useState<QueueSnapshot>({
+    maxThreads: 4,
+    paused: false,
+    jobs: [],
+  });
 
   useEffect(() => {
     void ipc.getAppInfo().then(setAppInfo);
+    void ipc.getQueueSnapshot().then(setQueue);
   }, []);
 
   async function handleNewProject() {
@@ -253,7 +265,80 @@ export function App() {
             </>
           )}
 
-          {section !== "studio" && (
+          {section === "queue" && (
+            <div className="card" data-testid="queue-panel">
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 14,
+                }}
+              >
+                <div>
+                  <h2 style={{ fontSize: 15, fontWeight: 600 }}>
+                    Batch Export Queue
+                  </h2>
+                  <p className="muted mono">
+                    {queue.paused ? "Paused" : "Active"} · {queue.maxThreads}{" "}
+                    CPU threads · {queue.jobs.length} jobs
+                  </p>
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <label className="muted mono" htmlFor="max-threads-slider">
+                    Threads: {queue.maxThreads}
+                  </label>
+                  <input
+                    id="max-threads-slider"
+                    type="range"
+                    min={1}
+                    max={16}
+                    value={queue.maxThreads}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      void ipc.setMaxThreads(n).then(setQueue);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() =>
+                      void ipc.setQueuePaused(!queue.paused).then(setQueue)
+                    }
+                  >
+                    {queue.paused ? "Resume Queue" : "Pause Queue"}
+                  </button>
+                </div>
+              </div>
+
+              {queue.jobs.length === 0 ? (
+                <p className="muted">
+                  Queue is idle. Scan a folder in Studio or configure a Watch
+                  Folder to enqueue exports.
+                </p>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {queue.jobs.map((job) => (
+                    <div key={job.id} className="card">
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <strong>{job.label}</strong>
+                        <span className="mono muted">
+                          {job.state} · {job.progress.percent.toFixed(0)}%
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {section !== "studio" && section !== "queue" && (
             <div className="card">
               <h2 style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>
                 {NAV_ITEMS.find((i) => i.id === section)?.label}

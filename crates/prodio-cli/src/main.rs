@@ -2,7 +2,9 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
-use prodio_core::{scan_paths, Project};
+use prodio_core::{
+    export_m4b, scan_paths, AudioProcessingOptions, ExportFormat, ExportRequest, Project,
+};
 
 #[derive(Debug, Parser)]
 #[command(name = "prodio", about = "Headless Prodio audiobook packaging CLI")]
@@ -24,6 +26,12 @@ enum Commands {
     Inspect { path: PathBuf },
     /// Scan folders, audio files, or .zip archives and print pre-flight JSON report
     Scan { paths: Vec<PathBuf> },
+    /// Pack a .abproj project's first book to chapterized M4B
+    Pack {
+        project: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
 }
 
 fn main() -> Result<()> {
@@ -41,6 +49,28 @@ fn main() -> Result<()> {
         Commands::Scan { paths } => {
             let report = scan_paths(&paths)?;
             println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Commands::Pack { project, out } => {
+            let proj = Project::load_from_path(&project)?;
+            let book = proj
+                .books
+                .first()
+                .ok_or_else(|| anyhow::anyhow!("Project contains no books to pack"))?;
+            let req = ExportRequest {
+                sources: book
+                    .sources
+                    .iter()
+                    .map(|s| PathBuf::from(&s.path))
+                    .collect(),
+                chapters: book.chapters.clone(),
+                metadata: book.metadata.clone(),
+                format: ExportFormat::M4b,
+                output_path: out,
+                audio: AudioProcessingOptions::default(),
+                bitrate_kbps: Some(96),
+            };
+            let res = export_m4b(&req, |_| {})?;
+            println!("{}", serde_json::to_string_pretty(&res)?);
         }
     }
     Ok(())

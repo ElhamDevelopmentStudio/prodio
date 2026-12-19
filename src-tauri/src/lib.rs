@@ -1,7 +1,12 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use prodio_core::{exclude_broken, scan_paths, IngestReport, Project, ABPROJ_SCHEMA_VERSION};
+use prodio_core::{
+    exclude_broken, plan_export, scan_paths, BatchQueue, ExportPlan, ExportRequest, IngestReport,
+    JobStatus, Project, ABPROJ_SCHEMA_VERSION,
+};
 use serde::Serialize;
+use tauri::State;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +30,18 @@ pub struct AppInfo {
     pub name: String,
     pub version: String,
     pub schema_version: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueSnapshot {
+    pub max_threads: usize,
+    pub paused: bool,
+    pub jobs: Vec<JobStatus>,
+}
+
+struct AppState {
+    queue: Arc<BatchQueue>,
 }
 
 #[tauri::command]
@@ -65,9 +82,55 @@ fn exclude_broken_inputs(report: IngestReport) -> IngestReport {
     exclude_broken(&report)
 }
 
+#[tauri::command]
+fn plan_export_cmd(request: ExportRequest) -> ExportPlan {
+    plan_export(&request)
+}
+
+#[tauri::command]
+fn get_queue_snapshot(state: State<'_, AppState>) -> QueueSnapshot {
+    QueueSnapshot {
+        max_threads: state.queue.max_threads(),
+        paused: state.queue.is_paused(),
+        jobs: state.queue.list_jobs(),
+    }
+}
+
+#[tauri::command]
+fn enqueue_job(label: String, state: State<'_, AppState>) -> String {
+    state.queue.enqueue(label)
+}
+
+#[tauri::command]
+fn set_queue_paused(paused: bool, state: State<'_, AppState>) -> QueueSnapshot {
+    if paused {
+        state.queue.pause();
+    } else {
+        state.queue.resume();
+    }
+    get_queue_snapshot(state)
+}
+
+#[tauri::command]
+fn set_max_threads(threads: usize, state: State<'_, AppState>) -> QueueSnapshot {
+    state.queue.set_max_threads(threads);
+    get_queue_snapshot(state)
+}
+
+#[tauri::command]
+fn cancel_job(job_id: String, state: State<'_, AppState>) -> bool {
+    state.queue.cancel(&job_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let default_threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4);
     tauri::Builder::default()
+        .manage(AppState {
+            queue: Arc::new(BatchQueue::new(default_threads)),
+        })
         .invoke_handler(tauri::generate_handler![
             get_app_info,
             create_project,
@@ -75,6 +138,12 @@ pub fn run() {
             load_project,
             scan_inputs,
             exclude_broken_inputs,
+            plan_export_cmd,
+            get_queue_snapshot,
+            enqueue_job,
+            set_queue_paused,
+            set_max_threads,
+            cancel_job,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Prodio desktop application");
