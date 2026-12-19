@@ -2,8 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use prodio_core::{
-    build_ffmetadata, export_m4b, parse_ffmpeg_progress, plan_export, AudioProcessingOptions,
-    BatchQueue, Chapter, ExportFormat, ExportMode, ExportRequest, JobState, Metadata,
+    build_ffmetadata, export_m4b, parse_ffmpeg_progress, plan_export, resolve_ffmpeg_in_dir,
+    AudioProcessingOptions, BatchQueue, Chapter, ExportFormat, ExportMode, ExportRequest, JobState,
+    Metadata,
 };
 use tempfile::tempdir;
 
@@ -128,4 +129,14 @@ fn batch_queue_tracks_threads_pause_resume_and_cancel() {
     assert!(queue.cancel(&id));
     let jobs = queue.list_jobs();
     assert_eq!(jobs[0].state, JobState::Cancelled);
+}
+
+#[test]
+fn resolves_bundled_ffmpeg_sidecar_adjacent_to_executable() {
+    let dir = tempdir().expect("tempdir");
+    let sidecar = dir.path().join("ffmpeg-aarch64-apple-darwin");
+    fs::write(&sidecar, b"stub").expect("write sidecar");
+
+    let found = resolve_ffmpeg_in_dir(dir.path()).expect("should find triple sidecar");
+    assert_eq!(found, sidecar);
 }

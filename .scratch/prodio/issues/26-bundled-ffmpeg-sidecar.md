@@ -4,9 +4,9 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `resolve_ffmpeg_bin()` checks `PRODIO_FFMPEG_BIN`, then bundled sidecar adjacent to the running executable (`ffmpeg` / `ffmpeg-<target-triple>`), then falls back cleanly to system `ffmpeg`
-- [ ] `_tools/fetch-ffmpeg-sidecar.sh` stages the local or downloaded static `ffmpeg` binary for the current host target triple into `src-tauri/binaries/`
-- [ ] `src-tauri` exposes `check_ffmpeg_status` IPC command reporting resolved path and whether it is bundled vs system
-- [ ] Rust seam tests verify env override, adjacent sidecar resolution, and system fallback
+- [x] `resolve_ffmpeg_bin()` checks `PRODIO_FFMPEG_BIN`, then bundled sidecar adjacent to the running executable (`ffmpeg` / `ffmpeg-<target-triple>`), then falls back cleanly to system `ffmpeg`
+- [x] `_tools/fetch-ffmpeg-sidecar.sh` stages the local or downloaded static `ffmpeg` binary for the current host target triple into `src-tauri/binaries/`
+- [x] `src-tauri` exposes `check_ffmpeg_status` IPC command reporting resolved path and whether it is bundled vs system
+- [x] Rust seam tests verify env override, adjacent sidecar resolution, and system fallback

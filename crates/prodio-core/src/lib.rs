@@ -35,9 +35,9 @@ pub use cover::{
 pub use error::{ProdioError, Result};
 pub use export::{
     build_ffmetadata, export_m4b, export_multi, parse_ffmpeg_progress, plan_export,
-    resolve_ffmpeg_bin, AudioProcessingOptions, ExportFormat, ExportMode, ExportPlan,
-    ExportProgress, ExportRequest, ExportResult, MultiExportProfile, MultiExportReport,
-    MultiExportRequest, SidecarOptions,
+    resolve_ffmpeg_bin, resolve_ffmpeg_details, resolve_ffmpeg_in_dir, AudioProcessingOptions,
+    ExportFormat, ExportMode, ExportPlan, ExportProgress, ExportRequest, ExportResult,
+    FfmpegResolution, MultiExportProfile, MultiExportReport, MultiExportRequest, SidecarOptions,
 };
 pub use ingest::{
     exclude_broken, scan_paths, IngestGrouping, IngestIssue, IngestIssueKind, IngestReport,

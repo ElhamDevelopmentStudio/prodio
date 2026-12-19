@@ -216,8 +216,66 @@ pub fn build_ffmetadata(metadata: &Metadata, chapters: &[Chapter]) -> String {
     out
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FfmpegResolution {
+    pub path: String,
+    pub source: String,
+}
+
+pub fn resolve_ffmpeg_in_dir(exe_dir: &Path) -> Option<PathBuf> {
+    let candidates = [
+        exe_dir.join("ffmpeg"),
+        exe_dir.join("ffmpeg.exe"),
+        exe_dir.join("binaries/ffmpeg"),
+        exe_dir.join("../Resources/binaries/ffmpeg"),
+    ];
+    for c in candidates {
+        if c.is_file() {
+            return Some(c);
+        }
+    }
+    if let Ok(entries) = fs::read_dir(exe_dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let s = name.to_string_lossy();
+            if s.starts_with("ffmpeg-") && entry.path().is_file() {
+                return Some(entry.path());
+            }
+        }
+    }
+    None
+}
+
+pub fn resolve_ffmpeg_details() -> FfmpegResolution {
+    if let Ok(env_bin) = std::env::var("PRODIO_FFMPEG_BIN") {
+        if !env_bin.trim().is_empty() {
+            return FfmpegResolution {
+                path: env_bin,
+                source: "env".to_string(),
+            };
+        }
+    }
+
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            if let Some(sidecar) = resolve_ffmpeg_in_dir(dir) {
+                return FfmpegResolution {
+                    path: sidecar.to_string_lossy().to_string(),
+                    source: "bundledSidecar".to_string(),
+                };
+            }
+        }
+    }
+
+    FfmpegResolution {
+        path: "ffmpeg".to_string(),
+        source: "systemPath".to_string(),
+    }
+}
+
 pub fn resolve_ffmpeg_bin() -> String {
-    std::env::var("PRODIO_FFMPEG_BIN").unwrap_or_else(|_| "ffmpeg".to_string())
+    resolve_ffmpeg_details().path
 }
 
 pub fn export_m4b<F>(req: &ExportRequest, mut on_progress: F) -> Result<ExportResult>

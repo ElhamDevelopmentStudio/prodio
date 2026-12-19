@@ -7,13 +7,14 @@ use prodio_core::{
     clean_slate_strip_tags, exclude_broken, export_multi, extract_book_clues,
     extract_waveform_peaks, fetch_cover_candidates, fetch_metadata_candidates,
     generate_intro_script, normalize_genres, plan_export, process_inbox_once, render_square_cover,
-    research_book, rewrite_blurb_house_style, scan_paths, test_llm_connection, BatchQueue,
-    BlurbRewrite, Book, Chapter, ConnectionTestReport, CoverCandidate, CoverRecipe, ExportPlan,
-    ExportProgress, ExportRequest, IngestReport, IntroOutroBinding, JobState, JobStatus,
-    LlmProviderConfig, Metadata, MetadataCandidate, MetadataProfile, MultiExportReport,
-    MultiExportRequest, OsKeyringStore, Project, ReqwestHttpTransport, ResearchProposal,
-    SearchProviderKind, SecretStore, SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle,
-    WatchRule, WatchRunRecord, WaveformPeaks, WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
+    research_book, resolve_ffmpeg_details, rewrite_blurb_house_style, scan_paths,
+    test_llm_connection, BatchQueue, BlurbRewrite, Book, Chapter, ConnectionTestReport,
+    CoverCandidate, CoverRecipe, ExportPlan, ExportProgress, ExportRequest, FfmpegResolution,
+    IngestReport, IntroOutroBinding, JobState, JobStatus, LlmProviderConfig, Metadata,
+    MetadataCandidate, MetadataProfile, MultiExportReport, MultiExportRequest, OsKeyringStore,
+    Project, ReqwestHttpTransport, ResearchProposal, SearchProviderKind, SecretStore,
+    SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle, WatchRule, WatchRunRecord,
+    WaveformPeaks, WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -62,6 +63,11 @@ fn get_app_info() -> AppInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
         schema_version: ABPROJ_SCHEMA_VERSION,
     }
+}
+
+#[tauri::command]
+fn check_ffmpeg_status() -> FfmpegResolution {
+    resolve_ffmpeg_details()
 }
 
 #[tauri::command]
@@ -421,6 +427,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_app_info,
+            check_ffmpeg_status,
             create_project,
             save_project,
             load_project,
