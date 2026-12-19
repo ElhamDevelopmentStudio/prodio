@@ -3,7 +3,7 @@ type: feature
 id: "06-tauri-architecture-and-cli"
 title: "Tauri Architecture, Watch Folders & Headless CLI"
 description: "Watch folder Inbox->Outbox automation, standalone prodio-cli binary, and non-destructive .abproj JSON project files"
-status: planned
+status: verified
 priority: "P0"
 crates: [notify, notify-debouncer-mini, clap, serde_json]
 ---

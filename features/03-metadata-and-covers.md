@@ -3,7 +3,7 @@ type: feature
 id: "03-metadata-and-covers"
 title: "Metadata Override & Template Engine"
 description: "External metadata fetchers, reusable templates, 1:1 cover art studio with blur-pad/badges, and clean-slate tag stripper"
-status: planned
+status: verified
 priority: "P0"
 crates: [lofty, reqwest, image, fast_image_resize, resvg]
 ---

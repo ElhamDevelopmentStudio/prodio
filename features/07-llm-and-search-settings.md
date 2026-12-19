@@ -3,7 +3,7 @@ type: feature
 id: "07-llm-and-search-settings"
 title: "LLM & Search Provider Settings (BYOK)"
 description: "OpenAI-compatible endpoint config, web search provider toggle, OS keychain secret storage, connection tester, and token/rate guardrails"
-status: planned
+status: verified
 priority: "P1"
 crates: [keyring, reqwest, serde, schemars, tokio]
 ---

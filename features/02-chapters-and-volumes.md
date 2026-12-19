@@ -3,7 +3,7 @@ type: feature
 id: "02-chapters-and-volumes"
 title: "Chapter Splitting, Merging & Volume Packaging"
 description: "Reusable intro/outro manager, volume/box-set builder, silence+Whisper auto-splitter, and visual chapter timeline"
-status: planned
+status: verified
 priority: "P0"
 crates: [symphonia, whisper-rs, ort, lofty]
 ---

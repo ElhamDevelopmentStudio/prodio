@@ -3,7 +3,7 @@ type: feature
 id: "01-smart-ingestion"
 title: "Smart Ingestion & Normalization Engine"
 description: "Recursive folder/archive scanner, auto-grouper, natural track sorting, format-agnostic decoding, and integrity audit"
-status: planned
+status: verified
 priority: "P0"
 crates: [symphonia, lofty, zip, compress-tools, natord, rayon]
 ---

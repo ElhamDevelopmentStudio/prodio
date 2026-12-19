@@ -3,7 +3,7 @@ type: feature
 id: "08-ai-book-identification"
 title: "AI Book Identification & Metadata Research"
 description: "Multi-signal clue extraction (tags, runtime, Whisper intro), live search cross-verification, and side-by-side diff confirmation UI"
-status: planned
+status: verified
 priority: "P1"
 crates: [lofty, whisper-rs, reqwest, serde]
 ---

@@ -3,7 +3,7 @@ type: feature
 id: "09-intelligent-cover-finder"
 title: "Intelligent Cover Art Finder & Scorer"
 description: "Multi-source cover fetching, automated resolution/aspect/watermark scoring (with optional vision check), and picker gallery"
-status: planned
+status: verified
 priority: "P1"
 crates: [reqwest, image, fast_image_resize]
 ---

@@ -3,7 +3,7 @@ type: feature
 id: "10-llm-packaging-assistant"
 title: "Additional LLM Packaging Features"
 description: "Smart chapter naming from transcripts, blurb rewriter, genre/tag normalization, intro script generator, and batch AI review queue"
-status: planned
+status: verified
 priority: "P2"
 crates: [whisper-rs, reqwest, serde, tokio]
 ---

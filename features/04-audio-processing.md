@@ -3,7 +3,7 @@ type: feature
 id: "04-audio-processing"
 title: "Audio Processing & Enhancement"
 description: "ACX loudness normalization (-16/-19 LUFS), silence trimming, voice EQ/denoise presets, lossless pass-through, and speed scaling"
-status: planned
+status: verified
 priority: "P1"
 crates: [ebur128, symphonia]
 ---

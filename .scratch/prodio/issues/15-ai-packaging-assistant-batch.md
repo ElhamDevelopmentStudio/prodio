@@ -4,9 +4,9 @@
 
 **Blocked by:** 09: Auto-Splitter for Clumped Files (Silence/VAD + Optional Local Whisper), 13: AI Book Identification, Multi-Signal Research & Side-by-Side Diff UI
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Smart Chapter Naming proposes clean chapter titles from 10s opening transcripts without altering chapter timestamps
-- [ ] Blurb Rewriter, controlled-vocabulary Genre/Tag Normalizer, and Intro Script Generator produce structured, editable outputs
-- [ ] Batch `AI Research Selected` processes multiple books under `max_ai_concurrency` semaphore and assigns triage badges (`Ready to Review`, `Low Confidence - Needs Check`, `Conflict Found`)
-- [ ] Studio Batch Action Bar and Inspector UI expose all assistant actions and triage filters cleanly
+- [x] Smart Chapter Naming proposes clean chapter titles from 10s opening transcripts without altering chapter timestamps
+- [x] Blurb Rewriter, controlled-vocabulary Genre/Tag Normalizer, and Intro Script Generator produce structured, editable outputs
+- [x] Batch `AI Research Selected` processes multiple books under `max_ai_concurrency` semaphore and assigns triage badges (`Ready to Review`, `Low Confidence - Needs Check`, `Conflict Found`)
+- [x] Studio Batch Action Bar and Inspector UI expose all assistant actions and triage filters cleanly

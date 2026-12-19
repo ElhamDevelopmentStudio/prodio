@@ -1,3 +1,4 @@
+pub mod ai_assistant;
 pub mod ai_research;
 pub mod ai_settings;
 pub mod audio_dsp;
@@ -13,6 +14,10 @@ pub mod splitter;
 pub mod timeline;
 pub mod watch;
 
+pub use ai_assistant::{
+    batch_research_books, generate_intro_script, normalize_genres, rewrite_blurb_house_style,
+    smart_name_chapters, BatchResearchItem, BlurbRewrite,
+};
 pub use ai_research::{
     apply_selected_diff, extract_book_clues, research_book, BookClues, MetadataDiffField,
     ResearchProposal, ResearchTriageStatus,

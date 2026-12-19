@@ -3,7 +3,7 @@ type: feature
 id: "05-multi-format-export-and-queue"
 title: "Universal Multi-Format Export & Queue System"
 description: "M4B/MP3/FLAC/OPUS/OGG presets, simultaneous multi-export, sidecar files, and concurrent batch queue with pause/resume"
-status: planned
+status: verified
 priority: "P0"
 crates: [tokio, rayon, lofty]
 ---
