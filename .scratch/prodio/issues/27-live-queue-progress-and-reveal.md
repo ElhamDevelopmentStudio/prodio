@@ -4,9 +4,9 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `JobStatus` tracks `output_dir: Option<String>` and `export_multi_with_progress` forwards real FFmpeg `-progress` updates into `BatchQueue`
-- [ ] `reveal_in_finder` Tauri command opens the completed export folder in macOS Finder (`open`), Windows Explorer (`explorer`), or Linux (`xdg-open`)
-- [ ] Queue UI auto-polls `get_queue_snapshot` while jobs are `queued`/`running`, renders smooth monochrome progress bars + ETA, and displays `Reveal in Finder` on completed jobs
-- [ ] Rust & Vitest seam tests verify progress updates, output_dir tracking, and Queue live UI rendering
+- [x] `JobStatus` tracks `output_dir: Option<String>` and `export_multi_with_progress` forwards real FFmpeg `-progress` updates into `BatchQueue`
+- [x] `reveal_in_finder` Tauri command opens the completed export folder in macOS Finder (`open`), Windows Explorer (`explorer`), or Linux (`xdg-open`)
+- [x] Queue UI auto-polls `get_queue_snapshot` while jobs are `queued`/`running`, renders smooth monochrome progress bars + ETA, and displays `Reveal in Finder` on completed jobs
+- [x] Rust & Vitest seam tests verify progress updates, output_dir tracking, and Queue live UI rendering

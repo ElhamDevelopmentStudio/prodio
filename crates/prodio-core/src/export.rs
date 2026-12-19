@@ -499,6 +499,16 @@ fn run_ffmpeg_encode(
 }
 
 pub fn export_multi(req: &MultiExportRequest) -> Result<MultiExportReport> {
+    export_multi_with_progress(req, |_| {})
+}
+
+pub fn export_multi_with_progress<F>(
+    req: &MultiExportRequest,
+    mut on_progress: F,
+) -> Result<MultiExportReport>
+where
+    F: FnMut(ExportProgress),
+{
     if req.sources.is_empty() {
         return Err(ProdioError::InvalidProject(
             "Cannot multi-export with zero source files".to_string(),
@@ -514,8 +524,17 @@ pub fn export_multi(req: &MultiExportRequest) -> Result<MultiExportReport> {
     let base = sanitize_filename(&req.base_name);
     let bitrate = format!("{}k", req.profile.bitrate_kbps.unwrap_or(96));
     let mut artifacts = Vec::new();
+    let total_steps = req.profile.formats.len().max(1) as f32;
 
-    for &fmt in &req.profile.formats {
+    for (step_idx, &fmt) in req.profile.formats.iter().enumerate() {
+        let step_base = (step_idx as f32 / total_steps) * 95.0;
+        let step_span = 95.0 / total_steps;
+        on_progress(ExportProgress {
+            percent: step_base,
+            out_time_ms: 0,
+            eta_secs: None,
+            stage: format!("encoding {:?}", fmt),
+        });
         match fmt {
             ExportFormat::M4b => {
                 let out = req.output_dir.join(format!("{base}.m4b"));
@@ -528,7 +547,14 @@ pub fn export_multi(req: &MultiExportRequest) -> Result<MultiExportReport> {
                     audio: req.audio.clone(),
                     bitrate_kbps: req.profile.bitrate_kbps,
                 };
-                export_m4b(&single, |_| {})?;
+                export_m4b(&single, |p| {
+                    on_progress(ExportProgress {
+                        percent: (step_base + (p.percent / 100.0) * step_span).min(99.0),
+                        out_time_ms: p.out_time_ms,
+                        eta_secs: p.eta_secs,
+                        stage: p.stage,
+                    });
+                })?;
                 artifacts.push(out);
             }
             ExportFormat::Mp3Single => {
@@ -684,6 +710,12 @@ pub fn export_multi(req: &MultiExportRequest) -> Result<MultiExportReport> {
     }
 
     let _ = fs::remove_dir_all(&tmp_dir);
+    on_progress(ExportProgress {
+        percent: 100.0,
+        out_time_ms: req.chapters.last().map(|c| c.end_ms).unwrap_or(0),
+        eta_secs: Some(0),
+        stage: "completed".to_string(),
+    });
     Ok(MultiExportReport {
         output_dir: req.output_dir.clone(),
         artifacts,

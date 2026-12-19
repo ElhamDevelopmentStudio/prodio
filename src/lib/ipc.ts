@@ -122,6 +122,7 @@ export interface JobStatus {
   label: string;
   state: JobState;
   progress: ExportProgress;
+  outputDir?: string | null;
   error?: string | null;
 }
 
@@ -474,6 +475,13 @@ export const ipc = {
       return true;
     }
     return invoke<boolean>("cancel_job", { jobId });
+  },
+
+  async revealInFinder(path: string): Promise<void> {
+    if (!isTauriRuntime()) {
+      return;
+    }
+    return invoke<void>("reveal_in_finder", { path });
   },
 
   async saveProviderApiKey(providerId: string, apiKey: string): Promise<void> {

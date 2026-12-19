@@ -162,12 +162,55 @@ describe("Prodio Studio", () => {
     deleteKeySpy.mockRestore();
   });
 
-  it("renders Queue controls with pause/resume", async () => {
+  it("renders Queue controls with pause/resume, live progress bar, ETA, and Reveal in Finder", async () => {
+    const queueSpy = vi.spyOn(ipc, "getQueueSnapshot").mockResolvedValue({
+      maxThreads: 4,
+      paused: false,
+      jobs: [
+        {
+          id: "job-running",
+          label: "Dune — M4b",
+          state: "running",
+          progress: {
+            stage: "Encoding M4B",
+            percent: 62.5,
+            outTimeMs: 60000,
+            etaSecs: 14,
+          },
+          error: null,
+          outputDir: "/tmp/out/dune",
+        },
+        {
+          id: "job-done",
+          label: "Foundation — M4b",
+          state: "completed",
+          progress: {
+            stage: "Done",
+            percent: 100,
+            outTimeMs: 120000,
+            etaSecs: 0,
+          },
+          error: null,
+          outputDir: "/tmp/out/foundation",
+        },
+      ],
+    });
+    const revealSpy = vi.spyOn(ipc, "revealInFinder").mockResolvedValue(undefined);
+
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Queue" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("queue-panel")).toBeInTheDocument();
+      expect(screen.getByText("Dune — M4b")).toBeInTheDocument();
+      expect(screen.getByText(/63%/)).toBeInTheDocument();
+      expect(screen.getByText(/ETA 14s/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Reveal in Finder/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Reveal in Finder/i }));
+    await waitFor(() => {
+      expect(revealSpy).toHaveBeenCalledWith("/tmp/out/foundation");
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Pause Queue" }));
@@ -176,6 +219,9 @@ describe("Prodio Studio", () => {
         screen.getByRole("button", { name: "Resume Queue" })
       ).toBeInTheDocument();
     });
+
+    queueSpy.mockRestore();
+    revealSpy.mockRestore();
   });
 
   it("opens a scanned book in the 5-tab Book Inspector and navigates back to Studio", async () => {

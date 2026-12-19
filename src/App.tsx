@@ -190,6 +190,18 @@ export function App() {
       );
   }, []);
 
+  // Live 1-second refresh while viewing Queue or while jobs are active
+  useEffect(() => {
+    const hasActive = queue.jobs.some(
+      (j) => j.state === "queued" || j.state === "running"
+    );
+    if (!isTauriRuntime() || (!hasActive && section !== "queue")) return;
+    const timer = window.setInterval(() => {
+      void ipc.getQueueSnapshot().then(setQueue).catch(() => {});
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [section, queue.jobs]);
+
   // Native Tauri drag-and-drop listener for folders & archives
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -1396,7 +1408,7 @@ export function App() {
                   Folder to enqueue exports.
                 </p>
               ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   {queue.jobs.map((job) => (
                     <div
                       key={job.id}
@@ -1404,53 +1416,118 @@ export function App() {
                       style={{
                         padding: 14,
                         display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
+                        flexDirection: "column",
+                        gap: 8,
                       }}
                     >
-                      <div>
-                        <strong style={{ fontSize: 13 }}>{job.label}</strong>
-                        <p className="mono muted" style={{ fontSize: 11 }}>
-                          {job.state} · {job.progress.percent.toFixed(0)}%
-                        </p>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 10,
+                        }}
+                      >
+                        <div>
+                          <strong style={{ fontSize: 13 }}>{job.label}</strong>
+                          <p className="mono muted" style={{ fontSize: 11 }}>
+                            {job.state} · {job.progress.stage} ·{" "}
+                            {job.progress.percent.toFixed(0)}%
+                            {job.progress.etaSecs !== null &&
+                            job.progress.etaSecs !== undefined &&
+                            job.state === "running"
+                              ? ` · ETA ${job.progress.etaSecs}s`
+                              : ""}
+                          </p>
+                        </div>
+
+                        <div style={{ display: "flex", gap: 6 }}>
+                          {job.state === "completed" && job.outputDir && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() =>
+                                void ipc.revealInFinder(job.outputDir!)
+                              }
+                            >
+                              <FolderOpen size={14} />
+                              Reveal in Finder
+                            </button>
+                          )}
+                          {job.state !== "cancelled" &&
+                            job.state !== "completed" &&
+                            job.state !== "failed" && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={() =>
+                                  setConfirmState({
+                                    title: `Cancel "${job.label}"?`,
+                                    description:
+                                      "This will stop the queued export job.",
+                                    confirmLabel: "Cancel Job",
+                                    tone: "danger",
+                                    onConfirm: () => {
+                                      const prior = queue;
+                                      setConfirmState(null);
+                                      void ipc.cancelJob(job.id).then(() => {
+                                        setQueue((prev) => ({
+                                          ...prev,
+                                          jobs: prev.jobs.map((j) =>
+                                            j.id === job.id
+                                              ? { ...j, state: "cancelled" }
+                                              : j
+                                          ),
+                                        }));
+                                        recordHistory(
+                                          "queue",
+                                          "Cancelled Export Job",
+                                          `Cancelled "${job.label}"`,
+                                          prior
+                                        );
+                                        notify(`Cancelled "${job.label}".`);
+                                      });
+                                    },
+                                  })
+                                }
+                              >
+                                Cancel
+                              </button>
+                            )}
+                        </div>
                       </div>
-                      {job.state !== "cancelled" && job.state !== "completed" && (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() =>
-                            setConfirmState({
-                              title: `Cancel "${job.label}"?`,
-                              description:
-                                "This will stop the queued export job.",
-                              confirmLabel: "Cancel Job",
-                              tone: "danger",
-                              onConfirm: () => {
-                                const prior = queue;
-                                setConfirmState(null);
-                                void ipc.cancelJob(job.id).then(() => {
-                                  setQueue((prev) => ({
-                                    ...prev,
-                                    jobs: prev.jobs.map((j) =>
-                                      j.id === job.id
-                                        ? { ...j, state: "cancelled" }
-                                        : j
-                                    ),
-                                  }));
-                                  recordHistory(
-                                    "queue",
-                                    "Cancelled Export Job",
-                                    `Cancelled "${job.label}"`,
-                                    prior
-                                  );
-                                  notify(`Cancelled "${job.label}".`);
-                                });
-                              },
-                            })
-                          }
+
+                      {/* Monochrome progress bar */}
+                      <div
+                        style={{
+                          height: 5,
+                          borderRadius: 999,
+                          background: "var(--bg-subtle)",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            height: "100%",
+                            width: `${Math.min(100, Math.max(0, job.progress.percent))}%`,
+                            background:
+                              job.state === "failed"
+                                ? "var(--status-err)"
+                                : "var(--accent-solid)",
+                            transition: "width 240ms ease",
+                          }}
+                        />
+                      </div>
+
+                      {job.error && (
+                        <p
+                          style={{
+                            fontSize: 12,
+                            color: "var(--status-err)",
+                          }}
                         >
-                          Cancel
-                        </button>
+                          {job.error}
+                        </p>
                       )}
                     </div>
                   ))}

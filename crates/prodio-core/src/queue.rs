@@ -26,6 +26,7 @@ pub struct JobStatus {
     pub label: String,
     pub state: JobState,
     pub progress: ExportProgress,
+    pub output_dir: Option<String>,
     pub error: Option<String>,
 }
 
@@ -98,6 +99,7 @@ impl BatchQueue {
                     eta_secs: None,
                     stage: "queued".to_string(),
                 },
+                output_dir: None,
                 error: None,
             },
             cancel_token: CancellationToken::new(),
@@ -109,6 +111,16 @@ impl BatchQueue {
             idx.insert(id.clone(), pos);
         }
         id
+    }
+
+    pub fn set_output_dir(&self, job_id: &str, output_dir: String) {
+        if let (Ok(mut jobs), Ok(idx)) = (self.jobs.lock(), self.index.lock()) {
+            if let Some(&pos) = idx.get(job_id) {
+                if let Some(entry) = jobs.get_mut(pos) {
+                    entry.status.output_dir = Some(output_dir);
+                }
+            }
+        }
     }
 
     pub fn update_job(

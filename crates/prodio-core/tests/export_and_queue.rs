@@ -2,9 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use prodio_core::{
-    build_ffmetadata, export_m4b, parse_ffmpeg_progress, plan_export, resolve_ffmpeg_in_dir,
-    AudioProcessingOptions, BatchQueue, Chapter, ExportFormat, ExportMode, ExportRequest, JobState,
-    Metadata,
+    build_ffmetadata, export_m4b, export_multi_with_progress, parse_ffmpeg_progress, plan_export,
+    resolve_ffmpeg_in_dir, AudioProcessingOptions, BatchQueue, Chapter, ExportFormat, ExportMode,
+    ExportRequest, JobState, Metadata, MultiExportProfile, MultiExportRequest, SidecarOptions,
 };
 use tempfile::tempdir;
 
@@ -139,4 +139,60 @@ fn resolves_bundled_ffmpeg_sidecar_adjacent_to_executable() {
 
     let found = resolve_ffmpeg_in_dir(dir.path()).expect("should find triple sidecar");
     assert_eq!(found, sidecar);
+}
+
+#[test]
+fn export_multi_with_progress_streams_updates_and_queue_tracks_output_dir() {
+    let dir = tempdir().unwrap();
+    let wav = dir.path().join("ch1.wav");
+    write_wav(&wav, 22_050, 1200);
+    let out_dir = dir.path().join("out");
+
+    let queue = BatchQueue::new(2);
+    let job_id = queue.enqueue("Progress Test");
+    queue.set_output_dir(&job_id, out_dir.display().to_string());
+
+    let mut progress_events = Vec::new();
+    let req = MultiExportRequest {
+        base_name: "progress_test".into(),
+        sources: vec![wav],
+        chapters: vec![Chapter {
+            id: "ch1".into(),
+            title: "Chapter 1".into(),
+            start_ms: 0,
+            end_ms: 1200,
+        }],
+        metadata: Metadata {
+            title: Some("Progress Test".into()),
+            ..Metadata::default()
+        },
+        audio: AudioProcessingOptions::default(),
+        cover_bytes: None,
+        output_dir: out_dir.clone(),
+        profile: MultiExportProfile {
+            name: "M4B Only".into(),
+            formats: vec![ExportFormat::M4b],
+            zip_split_mp3: false,
+            bitrate_kbps: None,
+            sidecars: SidecarOptions::default(),
+        },
+    };
+
+    let result = export_multi_with_progress(&req, |progress| {
+        queue.update_job(&job_id, JobState::Running, progress.clone(), None);
+        progress_events.push(progress);
+    })
+    .expect("export with progress");
+
+    assert!(!result.artifacts.is_empty());
+    assert!(
+        progress_events.iter().any(|p| p.percent >= 100.0),
+        "expected progress callback to reach 100%: {:?}",
+        progress_events
+    );
+    let jobs = queue.list_jobs();
+    assert_eq!(
+        jobs[0].output_dir.as_deref(),
+        Some(out_dir.to_string_lossy().as_ref())
+    );
 }

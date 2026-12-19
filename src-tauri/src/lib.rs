@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use prodio_core::{
     apply_metadata_profile, apply_selected_diff, assemble_volume, auto_split_chapters,
-    clean_slate_strip_tags, exclude_broken, export_multi, extract_book_clues,
-    extract_waveform_peaks, fetch_cover_candidates, fetch_metadata_candidates,
+    clean_slate_strip_tags, exclude_broken, export_multi, export_multi_with_progress,
+    extract_book_clues, extract_waveform_peaks, fetch_cover_candidates, fetch_metadata_candidates,
     generate_intro_script, normalize_genres, plan_export, process_inbox_once, render_square_cover,
     research_book, resolve_ffmpeg_details, rewrite_blurb_house_style, scan_paths,
     test_llm_connection, BatchQueue, BlurbRewrite, Book, Chapter, ConnectionTestReport,
@@ -131,6 +131,8 @@ fn enqueue_export_job(
     state: State<'_, AppState>,
 ) -> String {
     let job_id = state.queue.enqueue(label);
+    let out_dir_str = request.output_dir.to_string_lossy().to_string();
+    state.queue.set_output_dir(&job_id, out_dir_str);
     let queue = Arc::clone(&state.queue);
     let id_clone = job_id.clone();
 
@@ -139,14 +141,21 @@ fn enqueue_export_job(
             &id_clone,
             JobState::Running,
             ExportProgress {
-                percent: 10.0,
+                percent: 2.0,
                 out_time_ms: 0,
                 eta_secs: None,
-                stage: "exporting".to_string(),
+                stage: "starting".to_string(),
             },
             None,
         );
-        let res = tokio::task::spawn_blocking(move || export_multi(&request)).await;
+        let q_prog = Arc::clone(&queue);
+        let id_prog = id_clone.clone();
+        let res = tokio::task::spawn_blocking(move || {
+            export_multi_with_progress(&request, |p| {
+                q_prog.update_job(&id_prog, JobState::Running, p, None);
+            })
+        })
+        .await;
         match res {
             Ok(Ok(_report)) => {
                 queue.update_job(
@@ -191,6 +200,22 @@ fn enqueue_export_job(
     });
 
     job_id
+}
+
+#[tauri::command]
+fn reveal_in_finder(path: String) -> Result<(), ApiError> {
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut cmd = std::process::Command::new("explorer");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = std::process::Command::new("xdg-open");
+
+    cmd.arg(&path).spawn().map_err(|e| ApiError {
+        code: "REVEAL_ERROR".to_string(),
+        message: format!("Could not open folder '{path}': {e}"),
+    })?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -438,6 +463,7 @@ pub fn run() {
             get_queue_snapshot,
             enqueue_job,
             enqueue_export_job,
+            reveal_in_finder,
             set_queue_paused,
             set_max_threads,
             cancel_job,
