@@ -4,6 +4,7 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use uuid::Uuid;
 
 use crate::{HttpTransport, ProdioError, Result};
 
@@ -192,5 +193,83 @@ pub fn test_llm_connection(
         supports_structured_outputs,
         supports_vision,
         error: None,
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedLlmProvider {
+    pub id: String,
+    pub name: String,
+    pub preset_name: String,
+    pub base_url: String,
+    pub model_name: String,
+    pub has_api_key: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LlmProviderRegistry {
+    pub providers: Vec<NamedLlmProvider>,
+    pub active_provider_id: Option<String>,
+    pub search_provider: Option<SearchProviderKind>,
+    pub max_concurrent_requests: usize,
+}
+
+impl LlmProviderRegistry {
+    pub fn new() -> Self {
+        Self {
+            providers: Vec::new(),
+            active_provider_id: None,
+            search_provider: Some(SearchProviderKind::BuiltInBookApis),
+            max_concurrent_requests: 3,
+        }
+    }
+
+    pub fn add_provider(
+        &mut self,
+        name: impl Into<String>,
+        preset_name: impl Into<String>,
+        base_url: impl Into<String>,
+        model_name: impl Into<String>,
+        has_api_key: bool,
+    ) -> NamedLlmProvider {
+        let provider = NamedLlmProvider {
+            id: Uuid::new_v4().to_string(),
+            name: name.into(),
+            preset_name: preset_name.into(),
+            base_url: base_url.into(),
+            model_name: model_name.into(),
+            has_api_key,
+        };
+        if self.active_provider_id.is_none() {
+            self.active_provider_id = Some(provider.id.clone());
+        }
+        self.providers.push(provider.clone());
+        provider
+    }
+
+    pub fn set_active(&mut self, id: &str) -> Result<()> {
+        if !self.providers.iter().any(|p| p.id == id) {
+            return Err(ProdioError::InvalidProject(format!(
+                "LLM provider '{id}' not found"
+            )));
+        }
+        self.active_provider_id = Some(id.to_string());
+        Ok(())
+    }
+
+    pub fn active_provider(&self) -> Option<&NamedLlmProvider> {
+        let active_id = self.active_provider_id.as_deref()?;
+        self.providers.iter().find(|p| p.id == active_id)
+    }
+
+    pub fn remove_provider(&mut self, id: &str) -> Option<NamedLlmProvider> {
+        let pos = self.providers.iter().position(|p| p.id == id)?;
+        let removed = self.providers.remove(pos);
+        if self.active_provider_id.as_deref() == Some(id) {
+            self.active_provider_id = self.providers.first().map(|p| p.id.clone());
+        }
+        Some(removed)
     }
 }

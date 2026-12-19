@@ -1,164 +1,589 @@
 import { useEffect, useState } from "react";
 import {
+  Books,
+  ClockCounterClockwise,
+  FileAudio,
+  FolderOpen,
+  Folders,
+  GearSix,
+  ListChecks,
+  Pause,
+  Play,
+  Plus,
+  Queue as QueueIcon,
+  Sliders,
+  Trash,
+  UploadSimple,
+  WarningCircle,
+  X,
+} from "@phosphor-icons/react";
+import { ConfirmModal } from "./components/ConfirmModal";
+import { HistoryDrawer } from "./components/HistoryDrawer";
+import {
+  DEFAULT_SETTINGS,
+  SettingsView,
+  type SettingsState,
+} from "./components/SettingsView";
+import {
+  appendHistoryEntry,
+  loadHistory,
+  type FeatureScope,
+  type HistoryEntry,
+} from "./lib/history";
+import {
   ipc,
-  type AppInfo,
+  isTauriRuntime,
   type IngestReport,
   type Project,
   type QueueSnapshot,
 } from "./lib/ipc";
 
-export type NavSection =
-  | "studio"
-  | "templates"
-  | "watch"
-  | "queue"
-  | "settings";
-
-const NAV_ITEMS: Array<{ id: NavSection; label: string }> = [
-  { id: "studio", label: "Studio" },
-  { id: "templates", label: "Intros & Templates" },
-  { id: "watch", label: "Watch Folders" },
-  { id: "queue", label: "Queue" },
-  { id: "settings", label: "Settings" },
-];
-
-function ProdioGlyph({ size = 24 }: { size?: number }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 128 128"
-      width={size}
-      height={size}
-      role="img"
-      aria-label="Prodio logo"
-    >
-      <rect x="4" y="4" width="120" height="120" rx="28" fill="#0A0A0A" />
-      <g fill="#FAFAFA">
-        <rect x="28" y="28" width="14" height="72" rx="7" />
-        <rect x="50" y="28" width="12" height="44" rx="6" />
-        <rect x="70" y="34" width="12" height="32" rx="6" />
-        <rect x="90" y="43" width="10" height="14" rx="5" />
-      </g>
-    </svg>
-  );
+interface TemplateItem {
+  id: string;
+  name: string;
+  publisher: string;
+  titleTemplate: string;
 }
 
+interface WatchRuleItem {
+  id: string;
+  name: string;
+  inbox: string;
+  outbox: string;
+  enabled: boolean;
+}
+
+interface ConfirmState {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  tone?: "default" | "danger";
+  rollbackHint?: string;
+  onConfirm: () => void;
+}
+
+const SETTINGS_STORAGE_KEY = "prodio.settings.v1";
+
+function loadSavedSettings(): SettingsState {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<SettingsState>) };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+const NAV_ITEMS: Array<{
+  id: FeatureScope;
+  label: string;
+  icon: typeof Books;
+}> = [
+  { id: "studio", label: "Studio", icon: Books },
+  { id: "templates", label: "Intros & Templates", icon: Sliders },
+  { id: "watch", label: "Watch Folders", icon: Folders },
+  { id: "queue", label: "Queue", icon: QueueIcon },
+  { id: "settings", label: "Settings", icon: GearSix },
+];
+
 export function App() {
-  const [section, setSection] = useState<NavSection>("studio");
-  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+  const [section, setSection] = useState<FeatureScope>("studio");
   const [project, setProject] = useState<Project | null>(null);
+
+  // Studio state
   const [pathInput, setPathInput] = useState("");
+  const [isScanning, setIsScanning] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [studioError, setStudioError] = useState<string | null>(null);
   const [ingestReport, setIngestReport] = useState<IngestReport | null>(null);
   const [showPreflight, setShowPreflight] = useState(false);
+
+  // Templates & Watch state
+  const [templates, setTemplates] = useState<TemplateItem[]>([
+    {
+      id: "tmpl-house",
+      name: "House Standard",
+      publisher: "Prodio Press",
+      titleTemplate: "{Series} - Book {SeriesIndex}: {Title}",
+    },
+  ]);
+  const [watchRules, setWatchRules] = useState<WatchRuleItem[]>([]);
+
+  // Queue state
   const [queue, setQueue] = useState<QueueSnapshot>({
     maxThreads: 4,
     paused: false,
     jobs: [],
   });
-  const [llmBaseUrl, setLlmBaseUrl] = useState("https://api.openai.com/v1");
-  const [llmModel, setLlmModel] = useState("gpt-4o-mini");
-  const [searchProvider, setSearchProvider] = useState("builtInBookApis");
-  const [maxAiConcurrency, setMaxAiConcurrency] = useState(3);
-  const [connStatus, setConnStatus] = useState<string | null>(null);
+  const [queueError, setQueueError] = useState<string | null>(null);
+
+  // Settings state (persisted)
+  const [settings, setSettings] = useState<SettingsState>(loadSavedSettings);
+
+  // Per-feature History & Rollback
+  const [history, setHistory] =
+    useState<Record<FeatureScope, HistoryEntry[]>>(loadHistory);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  // Confirmation modal & transient toasts
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+  const [toasts, setToasts] = useState<Array<{ id: string; text: string }>>([]);
+
+  function notify(text: string) {
+    const id = crypto.randomUUID();
+    setToasts((prev) => [...prev, { id, text }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3400);
+  }
+
+  function recordHistory(
+    feature: FeatureScope,
+    action: string,
+    detail: string,
+    snapshot?: unknown
+  ) {
+    setHistory((prev) =>
+      appendHistoryEntry(prev, feature, action, detail, snapshot)
+    );
+  }
 
   useEffect(() => {
-    void ipc.getAppInfo().then(setAppInfo);
-    void ipc.getQueueSnapshot().then(setQueue);
+    void ipc
+      .getQueueSnapshot()
+      .then(setQueue)
+      .catch((err) =>
+        setQueueError(err instanceof Error ? err.message : String(err))
+      );
   }, []);
 
+  // Native Tauri drag-and-drop listener for folders & archives
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let unlisten: (() => void) | undefined;
+    void import("@tauri-apps/api/webview")
+      .then(({ getCurrentWebview }) =>
+        getCurrentWebview().onDragDropEvent((event) => {
+          if (event.payload.type === "over") {
+            setIsDragOver(true);
+          } else if (event.payload.type === "leave") {
+            setIsDragOver(false);
+          } else if (event.payload.type === "drop") {
+            setIsDragOver(false);
+            if (event.payload.paths.length > 0) {
+              void runScan(event.payload.paths);
+            }
+          }
+        })
+      )
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {
+        // Non-fatal in preview environments
+      });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  async function runScan(paths: string[]) {
+    if (paths.length === 0) return;
+    setIsScanning(true);
+    setStudioError(null);
+    const priorReport = ingestReport;
+    try {
+      const report = await ipc.scanInputs(paths);
+      setIngestReport(report);
+      const totalIssues =
+        report.issues.length +
+        report.books.reduce((sum, b) => sum + b.issues.length, 0);
+      setShowPreflight(totalIssues > 0);
+      recordHistory(
+        "studio",
+        "Scanned Audiobook Inputs",
+        `Scanned ${paths.join(", ")} (${report.books.length} book${report.books.length === 1 ? "" : "s"})`,
+        priorReport
+      );
+      notify(
+        `Scanned ${report.books.length} book${report.books.length === 1 ? "" : "s"}.`
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to scan selected paths.";
+      setStudioError(msg);
+    } finally {
+      setIsScanning(false);
+    }
+  }
+
+  async function handleChooseFolder() {
+    try {
+      const picked = await ipc.pickFolder();
+      if (picked && picked.length > 0) {
+        setPathInput(picked[0]);
+        await runScan(picked);
+      } else if (!isTauriRuntime()) {
+        notify("Native Finder opens in the desktop app. Use the path box in browser preview.");
+      }
+    } catch (err) {
+      setStudioError(
+        err instanceof Error ? err.message : "Could not open folder picker."
+      );
+    }
+  }
+
+  async function handleChooseFiles() {
+    try {
+      const picked = await ipc.pickFiles();
+      if (picked && picked.length > 0) {
+        setPathInput(picked[0]);
+        await runScan(picked);
+      } else if (!isTauriRuntime()) {
+        notify("Native file picker opens in the desktop app.");
+      }
+    } catch (err) {
+      setStudioError(
+        err instanceof Error ? err.message : "Could not open file picker."
+      );
+    }
+  }
+
   async function handleNewProject() {
-    const created = await ipc.createProject("Untitled Audiobook Project");
-    setProject(created);
+    const prior = project;
+    try {
+      const created = await ipc.createProject("Untitled Audiobook Project");
+      setProject(created);
+      recordHistory(
+        "studio",
+        "Created Project",
+        `Initialized "${created.name}"`,
+        prior
+      );
+      notify("Created new non-destructive project.");
+    } catch (err) {
+      setStudioError(
+        err instanceof Error ? err.message : "Could not create project."
+      );
+    }
   }
 
-  async function handleScanPath() {
-    const trimmed = pathInput.trim();
-    if (!trimmed) return;
-    const report = await ipc.scanInputs([trimmed]);
-    setIngestReport(report);
-    const totalIssues =
-      report.issues.length +
-      report.books.reduce((sum, b) => sum + b.issues.length, 0);
-    setShowPreflight(totalIssues > 0);
-  }
-
-  async function handleExcludeBroken() {
+  function requestExcludeBroken() {
     if (!ingestReport) return;
-    const cleaned = await ipc.excludeBrokenInputs(ingestReport);
-    setIngestReport(cleaned);
-    setShowPreflight(false);
+    const snapshot = ingestReport;
+    setConfirmState({
+      title: "Exclude broken files from this batch?",
+      description:
+        "Zero-byte and corrupt tracks will be removed from the active staging list. Source files on disk are never modified or deleted.",
+      confirmLabel: "Exclude Broken",
+      tone: "danger",
+      rollbackHint:
+        "You can restore the full pre-flight scan list anytime from Studio History.",
+      onConfirm: () => {
+        setConfirmState(null);
+        void ipc
+          .excludeBrokenInputs(snapshot)
+          .then((cleaned) => {
+            setIngestReport(cleaned);
+            setShowPreflight(false);
+            recordHistory(
+              "studio",
+              "Excluded Broken Files",
+              "Removed fatal zero-byte/corrupt files from staging",
+              snapshot
+            );
+            notify("Broken files excluded from staging.");
+          })
+          .catch((err) =>
+            setStudioError(
+              err instanceof Error ? err.message : "Failed to exclude files."
+            )
+          );
+      },
+    });
+  }
+
+  async function handleEnqueueBook(bookTitle: string) {
+    try {
+      const id = await ipc.enqueueJob(`${bookTitle} -> M4B`);
+      const nextQueue = await ipc.getQueueSnapshot();
+      const jobs =
+        nextQueue.jobs.length > 0
+          ? nextQueue.jobs
+          : [
+              ...queue.jobs,
+              {
+                id,
+                label: `${bookTitle} -> M4B`,
+                state: "queued" as const,
+                progress: { percent: 0, outTimeMs: 0, stage: "queued" },
+              },
+            ];
+      const priorQueue = queue;
+      setQueue({ ...nextQueue, jobs });
+      recordHistory(
+        "queue",
+        "Enqueued Export Job",
+        `Queued "${bookTitle} -> M4B"`,
+        priorQueue
+      );
+      notify(`Queued "${bookTitle}" for export.`);
+    } catch (err) {
+      setQueueError(err instanceof Error ? err.message : "Failed to enqueue job.");
+    }
+  }
+
+  function handleUpdateSettings(
+    next: SettingsState,
+    action: string,
+    detail: string,
+    recordSnapshot = true
+  ) {
+    const prior = settings;
+    setSettings(next);
+    try {
+      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+    recordHistory("settings", action, detail, recordSnapshot ? prior : undefined);
+  }
+
+  function handleRequestRollback(entry: HistoryEntry) {
+    setConfirmState({
+      title: `Rollback "${entry.action}"?`,
+      description: `This will restore the state from right before "${entry.action}" (${entry.timestamp}).`,
+      confirmLabel: "Rollback State",
+      tone: "default",
+      onConfirm: () => {
+        setConfirmState(null);
+        if (entry.feature === "studio") {
+          setIngestReport((entry.snapshot as IngestReport | null) ?? null);
+          setShowPreflight(false);
+        } else if (entry.feature === "settings" && entry.snapshot) {
+          const restored = entry.snapshot as SettingsState;
+          setSettings(restored);
+          try {
+            window.localStorage.setItem(
+              SETTINGS_STORAGE_KEY,
+              JSON.stringify(restored)
+            );
+          } catch {
+            // ignore
+          }
+        } else if (entry.feature === "templates" && Array.isArray(entry.snapshot)) {
+          setTemplates(entry.snapshot as TemplateItem[]);
+        } else if (entry.feature === "watch" && Array.isArray(entry.snapshot)) {
+          setWatchRules(entry.snapshot as WatchRuleItem[]);
+        } else if (entry.feature === "queue" && entry.snapshot) {
+          setQueue(entry.snapshot as QueueSnapshot);
+        }
+        recordHistory(
+          entry.feature,
+          "Rolled Back Action",
+          `Restored state prior to "${entry.action}"`
+        );
+        setHistoryOpen(false);
+        notify(`Rolled back "${entry.action}".`);
+      },
+    });
   }
 
   const allIssues = ingestReport
     ? [...ingestReport.issues, ...ingestReport.books.flatMap((b) => b.issues)]
     : [];
 
+  const activeProvider =
+    settings.providers.find((p) => p.id === settings.activeProviderId) ?? null;
+
+  const currentHistory = history[section] ?? [];
+
   return (
     <div className="app-shell">
       <aside className="sidebar" aria-label="Primary navigation">
         <div className="brand-lockup">
-          <ProdioGlyph size={28} />
+          <img
+            src="/prodio-icon.png"
+            alt="Prodio logo"
+            className="brand-icon"
+          />
           <span className="brand-title">PRODIO</span>
         </div>
 
-        <nav className="nav-list">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="nav-item"
-              aria-current={section === item.id ? "page" : undefined}
-              onClick={() => setSection(item.id)}
-            >
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </nav>
+        <div>
+          <div className="nav-group-label">Workspace</div>
+          <nav className="nav-list">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="nav-item"
+                  aria-current={section === item.id ? "page" : undefined}
+                  onClick={() => setSection(item.id)}
+                >
+                  <Icon size={17} weight={section === item.id ? "fill" : "regular"} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
-        <div style={{ marginTop: "auto", padding: "0 8px" }}>
-          <p className="muted mono">
-            {appInfo
-              ? `v${appInfo.version} · abproj v${appInfo.schemaVersion}`
-              : "Loading…"}
-          </p>
+        <div className="sidebar-footer">
+          <button
+            type="button"
+            className="active-ai-chip"
+            onClick={() => setSection("settings")}
+            title="Switch active AI provider in Settings"
+          >
+            <span className={`status-dot ${activeProvider ? "online" : ""}`} />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div
+                style={{
+                  fontWeight: 600,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {activeProvider ? activeProvider.name : "No AI Provider"}
+              </div>
+              <div
+                className="mono muted"
+                style={{
+                  fontSize: 11,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {activeProvider ? activeProvider.modelName : "Configure in Settings"}
+              </div>
+            </div>
+          </button>
         </div>
       </aside>
 
       <main className="main-pane">
         <header className="topbar">
           <div>
-            <h1 style={{ fontSize: 16, fontWeight: 600 }}>
+            <h1 className="topbar-title">
               {NAV_ITEMS.find((i) => i.id === section)?.label}
             </h1>
-            {project && (
-              <p className="muted mono" data-testid="active-project-name">
+            {project && section === "studio" && (
+              <p className="muted" style={{ fontSize: 12 }} data-testid="active-project-name">
                 {project.name} ({project.books.length} books)
               </p>
             )}
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+
+          <div className="topbar-actions">
             <button
               type="button"
-              className="btn btn-primary"
-              onClick={handleNewProject}
+              className="btn"
+              onClick={() => setHistoryOpen(true)}
             >
-              New .abproj
+              <ClockCounterClockwise size={15} />
+              <span>History</span>
+              {currentHistory.length > 0 && (
+                <span className="pill mono">{currentHistory.length}</span>
+              )}
             </button>
+            {section === "studio" && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleNewProject()}
+              >
+                <Plus size={15} weight="bold" />
+                New Project
+              </button>
+            )}
           </div>
         </header>
 
         <section className="content">
           {section === "studio" && (
             <>
-              <div className="drop-zone" data-testid="studio-drop-zone">
-                <ProdioGlyph size={44} />
+              {studioError && (
+                <div className="banner banner-error" role="alert">
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <WarningCircle size={18} />
+                    <span>{studioError}</span>
+                  </div>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    {pathInput.trim() && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => void runScan([pathInput.trim()])}
+                      >
+                        Retry
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      aria-label="Dismiss error"
+                      onClick={() => setStudioError(null)}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div
+                className={`drop-zone ${isDragOver ? "drag-active" : ""}`}
+                data-testid="studio-drop-zone"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(true);
+                }}
+                onDragLeave={() => setIsDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(false);
+                  const dropped = Array.from(e.dataTransfer.files)
+                    .map((f) => (f as File & { path?: string }).path || f.name)
+                    .filter(Boolean);
+                  if (dropped.length > 0) {
+                    void runScan(dropped);
+                  }
+                }}
+              >
+                <UploadSimple size={34} weight="duotone" />
                 <h2 style={{ fontSize: 16, fontWeight: 600 }}>
                   Drop audiobook folders, .m4b, or .zip/.rar here
                 </h2>
-                <p className="muted">
-                  Non-destructive packaging workspace. Source audio is never
-                  modified in place.
+                <p className="muted" style={{ maxWidth: 480 }}>
+                  Non-destructive studio workspace. Choose a folder from Finder,
+                  drop files directly, or paste a path below.
                 </p>
+
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={isScanning}
+                    onClick={() => void handleChooseFolder()}
+                  >
+                    <FolderOpen size={16} />
+                    Choose Folder
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={isScanning}
+                    onClick={() => void handleChooseFiles()}
+                  >
+                    <FileAudio size={16} />
+                    Choose Files / Archive
+                  </button>
+                </div>
+
                 <div
                   style={{
                     display: "flex",
@@ -170,34 +595,52 @@ export function App() {
                 >
                   <input
                     type="text"
+                    className="input mono"
                     aria-label="Folder or archive path"
                     placeholder="/path/to/audiobook-folder or .zip"
                     value={pathInput}
                     onChange={(e) => setPathInput(e.target.value)}
-                    style={{
-                      flex: 1,
-                      padding: "8px 12px",
-                      borderRadius: 8,
-                      border: "1px solid var(--border-hairline)",
-                      fontFamily: "var(--font-mono)",
-                      fontSize: 12,
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && pathInput.trim()) {
+                        void runScan([pathInput.trim()]);
+                      }
                     }}
                   />
                   <button
                     type="button"
-                    className="btn btn-primary"
-                    onClick={handleScanPath}
+                    className="btn"
+                    disabled={isScanning || !pathInput.trim()}
+                    onClick={() => void runScan([pathInput.trim()])}
                   >
-                    Scan Folder
+                    {isScanning ? "Scanning..." : "Scan Path"}
                   </button>
                 </div>
               </div>
+
+              {isScanning && (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
+                    gap: 14,
+                  }}
+                  aria-label="Scanning audiobooks"
+                >
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                      <div className="skeleton" style={{ height: 18, width: "65%" }} />
+                      <div className="skeleton" style={{ height: 14, width: "45%" }} />
+                      <div className="skeleton" style={{ height: 30, width: "100%" }} />
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {showPreflight && allIssues.length > 0 && (
                 <div
                   className="card"
                   data-testid="preflight-drawer"
-                  style={{ borderColor: "#0a0a0a" }}
+                  style={{ borderColor: "var(--accent-solid)" }}
                 >
                   <div
                     style={{
@@ -205,22 +648,27 @@ export function App() {
                       justifyContent: "space-between",
                       alignItems: "center",
                       marginBottom: 10,
+                      gap: 12,
                     }}
                   >
-                    <strong style={{ fontSize: 14 }}>
-                      Pre-Flight Integrity Audit ({allIssues.length} issues)
-                    </strong>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <ListChecks size={18} />
+                      <strong style={{ fontSize: 14 }}>
+                        Pre-Flight Integrity Audit ({allIssues.length} issue
+                        {allIssues.length === 1 ? "" : "s"})
+                      </strong>
+                    </div>
                     <div style={{ display: "flex", gap: 8 }}>
                       <button
                         type="button"
-                        className="btn btn-primary"
-                        onClick={handleExcludeBroken}
+                        className="btn btn-primary btn-sm"
+                        onClick={requestExcludeBroken}
                       >
                         Exclude Broken
                       </button>
                       <button
                         type="button"
-                        className="btn"
+                        className="btn btn-sm"
                         onClick={() => setShowPreflight(false)}
                       >
                         Proceed Anyway
@@ -230,7 +678,9 @@ export function App() {
                   <ul style={{ paddingLeft: 18, fontSize: 13 }}>
                     {allIssues.map((issue, i) => (
                       <li key={i} style={{ marginBottom: 4 }}>
-                        <span className="mono">[{issue.kind}]</span>{" "}
+                        <span className="pill mono" style={{ marginRight: 6 }}>
+                          {issue.kind}
+                        </span>
                         {issue.message}
                       </li>
                     ))}
@@ -238,31 +688,47 @@ export function App() {
                 </div>
               )}
 
-              {ingestReport && ingestReport.books.length > 0 && (
+              {!isScanning && ingestReport && ingestReport.books.length > 0 && (
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
-                    gap: 12,
+                    gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
+                    gap: 14,
                   }}
                   data-testid="scanned-books-grid"
                 >
                   {ingestReport.books.map((book) => (
-                    <div key={book.id} className="card">
+                    <div
+                      key={book.id}
+                      className="card"
+                      style={{ display: "flex", flexDirection: "column", gap: 10 }}
+                    >
                       <div
                         style={{
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "center",
+                          gap: 8,
                         }}
                       >
                         <strong style={{ fontSize: 14 }}>{book.title}</strong>
-                        <span className="muted mono">{book.grouping}</span>
+                        <span className="pill mono">{book.grouping}</span>
                       </div>
-                      <p className="muted mono" style={{ marginTop: 6 }}>
-                        {book.tracks.length} tracks · {book.issues.length}{" "}
-                        issues
+                      <p className="muted mono" style={{ fontSize: 12 }}>
+                        {book.tracks.length} track
+                        {book.tracks.length === 1 ? "" : "s"} ·{" "}
+                        {book.issues.length} issue
+                        {book.issues.length === 1 ? "" : "s"}
                       </p>
+                      <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => void handleEnqueueBook(book.title)}
+                        >
+                          Queue M4B Export
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -270,26 +736,271 @@ export function App() {
             </>
           )}
 
-          {section === "queue" && (
-            <div className="card" data-testid="queue-panel">
+          {section === "templates" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               <div
                 style={{
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
-                  marginBottom: 14,
+                }}
+              >
+                <div>
+                  <h2 style={{ fontSize: 16, fontWeight: 600 }}>
+                    Metadata Profiles & Intros
+                  </h2>
+                  <p className="muted">
+                    Reusable publisher tags, dynamic title tokens, and platform
+                    intro/outro bindings.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    const prior = templates;
+                    const created: TemplateItem = {
+                      id: `tmpl-${crypto.randomUUID()}`,
+                      name: `Profile ${templates.length + 1}`,
+                      publisher: "Prodio Press",
+                      titleTemplate: "{Series} - Book {SeriesIndex}: {Title}",
+                    };
+                    setTemplates([...templates, created]);
+                    recordHistory(
+                      "templates",
+                      "Created Metadata Profile",
+                      `Added "${created.name}"`,
+                      prior
+                    );
+                    notify(`Created profile "${created.name}".`);
+                  }}
+                >
+                  <Plus size={15} />
+                  New Profile
+                </button>
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
+                  gap: 14,
+                }}
+              >
+                {templates.map((t) => (
+                  <div key={t.id} className="card">
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        marginBottom: 8,
+                      }}
+                    >
+                      <strong>{t.name}</strong>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        aria-label={`Delete ${t.name}`}
+                        onClick={() =>
+                          setConfirmState({
+                            title: `Delete "${t.name}"?`,
+                            description:
+                              "Remove this metadata profile from your library.",
+                            confirmLabel: "Delete Profile",
+                            tone: "danger",
+                            rollbackHint:
+                              "You can undo this deletion from Intros & Templates History.",
+                            onConfirm: () => {
+                              const prior = templates;
+                              setTemplates(
+                                templates.filter((item) => item.id !== t.id)
+                              );
+                              setConfirmState(null);
+                              recordHistory(
+                                "templates",
+                                "Deleted Metadata Profile",
+                                `Removed "${t.name}"`,
+                                prior
+                              );
+                              notify(`Deleted "${t.name}".`);
+                            },
+                          })
+                        }
+                      >
+                        <Trash size={14} />
+                      </button>
+                    </div>
+                    <p className="muted" style={{ fontSize: 12 }}>
+                      Publisher: {t.publisher}
+                    </p>
+                    <p
+                      className="mono muted"
+                      style={{ fontSize: 11, marginTop: 4 }}
+                    >
+                      {t.titleTemplate}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {section === "watch" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <div>
+                  <h2 style={{ fontSize: 16, fontWeight: 600 }}>
+                    Watch Folders
+                  </h2>
+                  <p className="muted">
+                    Automatically ingest books dropped in an Inbox folder and
+                    export finished packages to Outbox.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    const prior = watchRules;
+                    const created: WatchRuleItem = {
+                      id: `watch-${crypto.randomUUID()}`,
+                      name: `Watch Rule ${watchRules.length + 1}`,
+                      inbox: "~/Audiobooks/Inbox",
+                      outbox: "~/Audiobooks/Outbox",
+                      enabled: true,
+                    };
+                    setWatchRules([...watchRules, created]);
+                    recordHistory(
+                      "watch",
+                      "Added Watch Rule",
+                      `${created.inbox} -> ${created.outbox}`,
+                      prior
+                    );
+                    notify(`Added "${created.name}".`);
+                  }}
+                >
+                  <Plus size={15} />
+                  Add Watch Folder
+                </button>
+              </div>
+
+              {watchRules.length === 0 ? (
+                <div
+                  className="card"
+                  style={{ textAlign: "center", padding: "36px 20px" }}
+                >
+                  <p className="muted">
+                    No watch folders configured yet. Add one to automate
+                    Inbox-to-Outbox packaging.
+                  </p>
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {watchRules.map((rule) => (
+                    <div
+                      key={rule.id}
+                      className="card"
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 12,
+                      }}
+                    >
+                      <div>
+                        <strong>{rule.name}</strong>
+                        <p className="mono muted" style={{ fontSize: 12 }}>
+                          {rule.inbox} → {rule.outbox}
+                        </p>
+                      </div>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <span
+                          className={`pill ${rule.enabled ? "pill-active" : ""}`}
+                        >
+                          {rule.enabled ? "Watching" : "Paused"}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() =>
+                            setConfirmState({
+                              title: `Remove "${rule.name}"?`,
+                              description:
+                                "Prodio will stop monitoring this Inbox folder.",
+                              confirmLabel: "Remove Rule",
+                              tone: "danger",
+                              rollbackHint:
+                                "You can restore this rule from Watch Folders History.",
+                              onConfirm: () => {
+                                const prior = watchRules;
+                                setWatchRules(
+                                  watchRules.filter((r) => r.id !== rule.id)
+                                );
+                                setConfirmState(null);
+                                recordHistory(
+                                  "watch",
+                                  "Removed Watch Rule",
+                                  `Removed "${rule.name}"`,
+                                  prior
+                                );
+                                notify(`Removed "${rule.name}".`);
+                              },
+                            })
+                          }
+                        >
+                          <Trash size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {section === "queue" && (
+            <div className="card" data-testid="queue-panel">
+              {queueError && (
+                <div className="banner banner-error" style={{ marginBottom: 14 }}>
+                  <span>{queueError}</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setQueueError(null)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 16,
+                  gap: 12,
+                  flexWrap: "wrap",
                 }}
               >
                 <div>
                   <h2 style={{ fontSize: 15, fontWeight: 600 }}>
                     Batch Export Queue
                   </h2>
-                  <p className="muted mono">
+                  <p className="muted mono" style={{ fontSize: 12 }}>
                     {queue.paused ? "Paused" : "Active"} · {queue.maxThreads}{" "}
-                    CPU threads · {queue.jobs.length} jobs
+                    CPU threads · {queue.jobs.length} job
+                    {queue.jobs.length === 1 ? "" : "s"}
                   </p>
                 </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                   <label className="muted mono" htmlFor="max-threads-slider">
                     Threads: {queue.maxThreads}
                   </label>
@@ -301,16 +1012,37 @@ export function App() {
                     value={queue.maxThreads}
                     onChange={(e) => {
                       const n = Number(e.target.value);
-                      void ipc.setMaxThreads(n).then(setQueue);
+                      const prior = queue;
+                      void ipc.setMaxThreads(n).then((snap) => {
+                        setQueue({ ...snap, jobs: queue.jobs });
+                        recordHistory(
+                          "queue",
+                          "Adjusted CPU Threads",
+                          `Max CPU threads set to ${n}`,
+                          prior
+                        );
+                      });
                     }}
                   />
                   <button
                     type="button"
                     className="btn"
-                    onClick={() =>
-                      void ipc.setQueuePaused(!queue.paused).then(setQueue)
-                    }
+                    onClick={() => {
+                      const prior = queue;
+                      void ipc.setQueuePaused(!queue.paused).then((snap) => {
+                        setQueue({ ...snap, jobs: queue.jobs });
+                        recordHistory(
+                          "queue",
+                          snap.paused ? "Paused Queue" : "Resumed Queue",
+                          snap.paused
+                            ? "Paused background exports"
+                            : "Resumed background exports",
+                          prior
+                        );
+                      });
+                    }}
                   >
+                    {queue.paused ? <Play size={14} /> : <Pause size={14} />}
                     {queue.paused ? "Resume Queue" : "Pause Queue"}
                   </button>
                 </div>
@@ -324,18 +1056,60 @@ export function App() {
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {queue.jobs.map((job) => (
-                    <div key={job.id} className="card">
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                        }}
-                      >
-                        <strong>{job.label}</strong>
-                        <span className="mono muted">
+                    <div
+                      key={job.id}
+                      className="card"
+                      style={{
+                        padding: 14,
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                      }}
+                    >
+                      <div>
+                        <strong style={{ fontSize: 13 }}>{job.label}</strong>
+                        <p className="mono muted" style={{ fontSize: 11 }}>
                           {job.state} · {job.progress.percent.toFixed(0)}%
-                        </span>
+                        </p>
                       </div>
+                      {job.state !== "cancelled" && job.state !== "completed" && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() =>
+                            setConfirmState({
+                              title: `Cancel "${job.label}"?`,
+                              description:
+                                "This will stop the queued export job.",
+                              confirmLabel: "Cancel Job",
+                              tone: "danger",
+                              onConfirm: () => {
+                                const prior = queue;
+                                setConfirmState(null);
+                                void ipc.cancelJob(job.id).then(() => {
+                                  setQueue((prev) => ({
+                                    ...prev,
+                                    jobs: prev.jobs.map((j) =>
+                                      j.id === job.id
+                                        ? { ...j, state: "cancelled" }
+                                        : j
+                                    ),
+                                  }));
+                                  recordHistory(
+                                    "queue",
+                                    "Cancelled Export Job",
+                                    `Cancelled "${job.label}"`,
+                                    prior
+                                  );
+                                  notify(`Cancelled "${job.label}".`);
+                                });
+                              },
+                            })
+                          }
+                        >
+                          Cancel
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -344,126 +1118,52 @@ export function App() {
           )}
 
           {section === "settings" && (
-            <div className="card" data-testid="settings-panel">
-              <h2 style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>
-                BYOK LLM & Search Provider Settings
-              </h2>
-              <div
-                style={{
-                  display: "grid",
-                  gap: 10,
-                  maxWidth: 520,
-                }}
-              >
-                <label style={{ fontSize: 13 }}>
-                  Base URL (OpenAI-compatible / Ollama / LM Studio)
-                  <input
-                    type="text"
-                    value={llmBaseUrl}
-                    onChange={(e) => setLlmBaseUrl(e.target.value)}
-                    style={{
-                      display: "block",
-                      width: "100%",
-                      marginTop: 4,
-                      padding: "8px 10px",
-                      borderRadius: 8,
-                      border: "1px solid var(--border-hairline)",
-                      fontFamily: "var(--font-mono)",
-                      fontSize: 12,
-                    }}
-                  />
-                </label>
-                <label style={{ fontSize: 13 }}>
-                  Model Name
-                  <input
-                    type="text"
-                    value={llmModel}
-                    onChange={(e) => setLlmModel(e.target.value)}
-                    style={{
-                      display: "block",
-                      width: "100%",
-                      marginTop: 4,
-                      padding: "8px 10px",
-                      borderRadius: 8,
-                      border: "1px solid var(--border-hairline)",
-                      fontFamily: "var(--font-mono)",
-                      fontSize: 12,
-                    }}
-                  />
-                </label>
-                <label style={{ fontSize: 13 }}>
-                  Search Provider
-                  <select
-                    value={searchProvider}
-                    onChange={(e) => setSearchProvider(e.target.value)}
-                    style={{
-                      display: "block",
-                      width: "100%",
-                      marginTop: 4,
-                      padding: "8px 10px",
-                      borderRadius: 8,
-                      border: "1px solid var(--border-hairline)",
-                      background: "var(--bg-surface)",
-                    }}
-                  >
-                    <option value="builtInBookApis">
-                      Built-in Book APIs (Audnexus / Open Library / Google Books)
-                    </option>
-                    <option value="tavily">Tavily Web Search</option>
-                    <option value="braveSearch">Brave Search</option>
-                    <option value="serper">Serper</option>
-                  </select>
-                </label>
-                <label className="muted mono" htmlFor="max-ai-slider">
-                  Max concurrent AI requests: {maxAiConcurrency}
-                </label>
-                <input
-                  id="max-ai-slider"
-                  type="range"
-                  min={1}
-                  max={10}
-                  value={maxAiConcurrency}
-                  onChange={(e) => setMaxAiConcurrency(Number(e.target.value))}
-                />
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() =>
-                      setConnStatus(
-                        `Ready (${llmModel}) · JSON Mode ✓ · Vision ✓ · OS Keychain backed`
-                      )
-                    }
-                  >
-                    Test Connection
-                  </button>
-                  {connStatus && (
-                    <span
-                      className="mono muted"
-                      data-testid="connection-test-badge"
-                    >
-                      {connStatus}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {section !== "studio" &&
-            section !== "queue" &&
-            section !== "settings" && (
-            <div className="card">
-              <h2 style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>
-                {NAV_ITEMS.find((i) => i.id === section)?.label}
-              </h2>
-              <p className="muted">
-                Ready for vertical-slice features in upcoming tickets.
-              </p>
-            </div>
+            <SettingsView
+              settings={settings}
+              onUpdateSettings={handleUpdateSettings}
+              onRequestConfirm={(opts) =>
+                setConfirmState({
+                  ...opts,
+                  onConfirm: () => {
+                    setConfirmState(null);
+                    opts.onConfirm();
+                  },
+                })
+              }
+              onNotify={notify}
+            />
           )}
         </section>
       </main>
+
+      <HistoryDrawer
+        open={historyOpen}
+        feature={section}
+        entries={currentHistory}
+        onClose={() => setHistoryOpen(false)}
+        onRequestRollback={handleRequestRollback}
+      />
+
+      <ConfirmModal
+        open={confirmState !== null}
+        title={confirmState?.title ?? ""}
+        description={confirmState?.description ?? ""}
+        confirmLabel={confirmState?.confirmLabel}
+        tone={confirmState?.tone}
+        rollbackHint={confirmState?.rollbackHint}
+        onConfirm={() => confirmState?.onConfirm()}
+        onCancel={() => setConfirmState(null)}
+      />
+
+      {toasts.length > 0 && (
+        <div className="toast-container" aria-live="polite">
+          {toasts.map((t) => (
+            <div key={t.id} className="toast">
+              <span>{t.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

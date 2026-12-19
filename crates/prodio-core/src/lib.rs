@@ -24,7 +24,8 @@ pub use ai_research::{
 };
 pub use ai_settings::{
     estimate_batch_tokens, test_llm_connection, ConnectionTestReport, InMemorySecretStore,
-    LlmProviderConfig, OsKeyringStore, SearchProviderKind, SecretStore,
+    LlmProviderConfig, LlmProviderRegistry, NamedLlmProvider, OsKeyringStore, SearchProviderKind,
+    SecretStore,
 };
 pub use audio_dsp::{build_audio_filtergraph, AcxChannelTarget};
 pub use cover::{

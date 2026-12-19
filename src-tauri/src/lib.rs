@@ -177,6 +177,7 @@ pub fn run() {
         .map(|n| n.get())
         .unwrap_or(4);
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState {
             queue: Arc::new(BatchQueue::new(default_threads)),
         })

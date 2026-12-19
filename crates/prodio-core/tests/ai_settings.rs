@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use prodio_core::{
     estimate_batch_tokens, test_llm_connection, HttpTransport, InMemorySecretStore,
-    LlmProviderConfig, ProdioError, Result, SearchProviderKind, SecretStore,
+    LlmProviderConfig, LlmProviderRegistry, ProdioError, Result, SearchProviderKind, SecretStore,
 };
 use serde_json::{json, Value};
 
@@ -82,4 +82,41 @@ fn connection_tester_reports_structured_outputs_and_vision_capabilities() {
     assert!(text_only.reachable);
     assert!(text_only.supports_structured_outputs);
     assert!(!text_only.supports_vision);
+}
+
+#[test]
+fn provider_registry_supports_multiple_named_providers_with_strictly_one_active() {
+    let mut reg = LlmProviderRegistry::new();
+    let p1 = reg.add_provider(
+        "Work OpenAI",
+        "OpenAI",
+        "https://api.openai.com/v1",
+        "gpt-4o-mini",
+        true,
+    );
+    let p2 = reg.add_provider(
+        "Local Ollama",
+        "Ollama",
+        "http://localhost:11434/v1",
+        "qwen2.5:14b",
+        false,
+    );
+
+    assert_eq!(reg.providers.len(), 2);
+    assert_eq!(
+        reg.active_provider().map(|p| p.id.as_str()),
+        Some(p1.id.as_str())
+    );
+
+    reg.set_active(&p2.id).expect("switch active");
+    assert_eq!(
+        reg.active_provider().map(|p| p.name.as_str()),
+        Some("Local Ollama")
+    );
+
+    reg.remove_provider(&p2.id);
+    assert_eq!(
+        reg.active_provider().map(|p| p.id.as_str()),
+        Some(p1.id.as_str())
+    );
 }

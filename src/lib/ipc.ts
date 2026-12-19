@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 
 export interface SourceFile {
   path: string;
@@ -130,7 +131,7 @@ export interface QueueSnapshot {
   jobs: JobStatus[];
 }
 
-function isTauriRuntime(): boolean {
+export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
@@ -166,20 +167,52 @@ export const ipc = {
     return invoke<Project>("load_project", { path });
   },
 
+  async pickFolder(): Promise<string[] | null> {
+    if (!isTauriRuntime()) {
+      return null;
+    }
+    const selected = await open({
+      directory: true,
+      multiple: true,
+      title: "Select Audiobook Folder",
+    });
+    if (!selected) return null;
+    return Array.isArray(selected) ? selected : [selected];
+  },
+
+  async pickFiles(): Promise<string[] | null> {
+    if (!isTauriRuntime()) {
+      return null;
+    }
+    const selected = await open({
+      directory: false,
+      multiple: true,
+      title: "Select Audiobook Files or Archives",
+      filters: [
+        {
+          name: "Audiobooks & Archives",
+          extensions: ["mp3", "m4b", "m4a", "flac", "ogg", "wav", "wma", "opus", "zip", "rar"],
+        },
+      ],
+    });
+    if (!selected) return null;
+    return Array.isArray(selected) ? selected : [selected];
+  },
+
   async scanInputs(paths: string[]): Promise<IngestReport> {
     if (!isTauriRuntime()) {
       return {
-        grouping: "singleBook",
+        grouping: paths.length > 1 ? "batch" : "singleBook",
         books: paths.map((p, idx) => ({
-          id: `preview-${idx}`,
-          title: p.split("/").pop() || "Imported Book",
+          id: `preview-${idx}-${Date.now()}`,
+          title: p.split("/").filter(Boolean).pop() || "Imported Audiobook",
           grouping: "singleBook",
           tracks: [
             {
               path: `${p}/Chapter 1.mp3`,
               title: "Chapter 1",
-              sizeBytes: 1024,
-              durationMs: 60_000,
+              sizeBytes: 2_450_000,
+              durationMs: 420_000,
               sampleRate: 44100,
               bitrateKbps: 128,
             },
@@ -232,5 +265,12 @@ export const ipc = {
       return crypto.randomUUID();
     }
     return invoke<string>("enqueue_job", { label });
+  },
+
+  async cancelJob(jobId: string): Promise<boolean> {
+    if (!isTauriRuntime()) {
+      return true;
+    }
+    return invoke<boolean>("cancel_job", { jobId });
   },
 };
