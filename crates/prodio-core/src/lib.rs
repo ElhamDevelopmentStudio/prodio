@@ -9,6 +9,7 @@ pub mod project;
 pub mod queue;
 pub mod splitter;
 pub mod timeline;
+pub mod watch;
 
 pub use audio_dsp::{build_audio_filtergraph, AcxChannelTarget};
 pub use cover::{render_square_cover, CoverFitMode, CoverRecipe};
@@ -40,3 +41,4 @@ pub use timeline::{
     extract_waveform_peaks, merge_chapters, move_chapter_boundary, rename_chapter,
     split_chapter_at, WaveformPeaks,
 };
+pub use watch::{process_inbox_once, WatchRule, WatchRunRecord};

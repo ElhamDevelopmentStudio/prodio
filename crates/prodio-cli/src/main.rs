@@ -1,9 +1,11 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use prodio_core::{
-    export_m4b, scan_paths, AudioProcessingOptions, ExportFormat, ExportRequest, Project,
+    export_m4b, process_inbox_once, scan_paths, AudioProcessingOptions, ExportFormat,
+    ExportRequest, MultiExportProfile, Project, SidecarOptions, WatchRule,
 };
 
 #[derive(Debug, Parser)]
@@ -31,6 +33,13 @@ enum Commands {
         project: PathBuf,
         #[arg(long)]
         out: PathBuf,
+    },
+    /// Process an Inbox watch folder once into Outbox
+    Watch {
+        #[arg(long)]
+        inbox: PathBuf,
+        #[arg(long)]
+        outbox: PathBuf,
     },
 }
 
@@ -71,6 +80,33 @@ fn main() -> Result<()> {
             };
             let res = export_m4b(&req, |_| {})?;
             println!("{}", serde_json::to_string_pretty(&res)?);
+        }
+        Commands::Watch { inbox, outbox } => {
+            let rule = WatchRule {
+                id: "cli-watch".to_string(),
+                name: "CLI Watch".to_string(),
+                inbox_dir: inbox,
+                outbox_dir: outbox,
+                enabled: true,
+                settle_delay_ms: 0,
+                metadata_profile: None,
+                export_profile: MultiExportProfile {
+                    name: "Default M4B".to_string(),
+                    formats: vec![ExportFormat::M4b],
+                    zip_split_mp3: false,
+                    bitrate_kbps: Some(96),
+                    sidecars: SidecarOptions {
+                        chapters_txt: false,
+                        cue_sheet: false,
+                        metadata_json: true,
+                        cover_jpg: false,
+                    },
+                },
+                audio: AudioProcessingOptions::default(),
+            };
+            let mut processed = HashSet::new();
+            let runs = process_inbox_once(&rule, &mut processed)?;
+            println!("{}", serde_json::to_string_pretty(&runs)?);
         }
     }
     Ok(())
