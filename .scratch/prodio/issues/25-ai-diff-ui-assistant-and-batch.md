@@ -4,9 +4,9 @@
 
 **Blocked by:** 20: Auto-Splitter Toolbar & Local Whisper Adapter Integration, 21: Metadata Editor, Live Public Book APIs & Lossless Clean-Slate Stripper UI
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `research_book_cmd`, `rewrite_blurb_cmd`, `normalize_genres_cmd`, and `generate_intro_script_cmd` Tauri commands wire `prodio-core` AI engines to the desktop frontend
-- [ ] Inspector `Metadata & AI` tab renders the side-by-side `Current` vs `AI Proposed` diff table with confidence score, runtime-conflict warning, clickable source links, per-field checkboxes, and `Apply Selected` (never silent overwrite)
-- [ ] One-click Blurb Rewriter, Genre Normalizer, and Intro Script Generator render editable results inside the Inspector
-- [ ] Studio supports multi-select `AI Research Selected` with triage status badges (`Ready to Review`, `Low Confidence`, `Conflict Found`)
+- [x] `research_book_cmd`, `rewrite_blurb_cmd`, `normalize_genres_cmd`, and `generate_intro_script_cmd` Tauri commands wire `prodio-core` AI engines to the desktop frontend
+- [x] Inspector `Metadata & AI` tab renders the side-by-side `Current` vs `AI Proposed` diff table with confidence score, runtime-conflict warning, clickable source links, per-field checkboxes, and `Apply Selected` (never silent overwrite)
+- [x] One-click Blurb Rewriter, Genre Normalizer, and Intro Script Generator render editable results inside the Inspector
+- [x] Studio supports multi-select `AI Research Selected` with triage status badges (`Ready to Review`, `Low Confidence`, `Conflict Found`)

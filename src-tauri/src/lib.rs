@@ -3,13 +3,15 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use prodio_core::{
-    apply_metadata_profile, assemble_volume, auto_split_chapters, clean_slate_strip_tags,
-    exclude_broken, export_multi, extract_waveform_peaks, fetch_cover_candidates,
-    fetch_metadata_candidates, plan_export, process_inbox_once, render_square_cover, scan_paths,
-    test_llm_connection, BatchQueue, Book, Chapter, ConnectionTestReport, CoverCandidate,
-    CoverRecipe, ExportPlan, ExportProgress, ExportRequest, IngestReport, IntroOutroBinding,
-    JobState, JobStatus, LlmProviderConfig, Metadata, MetadataCandidate, MetadataProfile,
-    MultiExportReport, MultiExportRequest, OsKeyringStore, Project, ReqwestHttpTransport,
+    apply_metadata_profile, apply_selected_diff, assemble_volume, auto_split_chapters,
+    clean_slate_strip_tags, exclude_broken, export_multi, extract_book_clues,
+    extract_waveform_peaks, fetch_cover_candidates, fetch_metadata_candidates,
+    generate_intro_script, normalize_genres, plan_export, process_inbox_once, render_square_cover,
+    research_book, rewrite_blurb_house_style, scan_paths, test_llm_connection, BatchQueue,
+    BlurbRewrite, Book, Chapter, ConnectionTestReport, CoverCandidate, CoverRecipe, ExportPlan,
+    ExportProgress, ExportRequest, IngestReport, IntroOutroBinding, JobState, JobStatus,
+    LlmProviderConfig, Metadata, MetadataCandidate, MetadataProfile, MultiExportReport,
+    MultiExportRequest, OsKeyringStore, Project, ReqwestHttpTransport, ResearchProposal,
     SearchProviderKind, SecretStore, SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle,
     WatchRule, WatchRunRecord, WaveformPeaks, WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
 };
@@ -336,6 +338,49 @@ async fn fetch_book_metadata(query: String) -> Result<Vec<MetadataCandidate>, Ap
 }
 
 #[tauri::command]
+async fn research_book_cmd(book: Book) -> Result<ResearchProposal, ApiError> {
+    let proposal = tokio::task::spawn_blocking(move || -> Result<ResearchProposal, ApiError> {
+        let transport = ReqwestHttpTransport::new()?;
+        let clues = extract_book_clues(&book, None);
+        Ok(research_book(&clues, &transport))
+    })
+    .await
+    .map_err(|e| ApiError {
+        code: "JOIN_ERROR".to_string(),
+        message: e.to_string(),
+    })??;
+    Ok(proposal)
+}
+
+#[tauri::command]
+fn apply_research_diff_cmd(
+    current: Metadata,
+    proposal: ResearchProposal,
+    selected_fields: Vec<String>,
+) -> Metadata {
+    apply_selected_diff(&current, &proposal, &selected_fields)
+}
+
+#[tauri::command]
+fn rewrite_blurb_cmd(raw_blurb: String) -> BlurbRewrite {
+    rewrite_blurb_house_style(&raw_blurb, &["Exclusive on Audible!", "Audible Original"])
+}
+
+#[tauri::command]
+fn normalize_genres_cmd(raw_genres: Vec<String>, controlled_vocab: Vec<String>) -> Vec<String> {
+    normalize_genres(&raw_genres, &controlled_vocab)
+}
+
+#[tauri::command]
+fn generate_intro_script_cmd(
+    platform_name: String,
+    metadata: Metadata,
+    volume_label: Option<String>,
+) -> String {
+    generate_intro_script(&platform_name, &metadata, volume_label.as_deref())
+}
+
+#[tauri::command]
 async fn test_provider_connection(
     provider_id: String,
     preset_name: String,
@@ -401,6 +446,11 @@ pub fn run() {
             run_watch_rule_once,
             find_cover_candidates,
             fetch_book_metadata,
+            research_book_cmd,
+            apply_research_diff_cmd,
+            rewrite_blurb_cmd,
+            normalize_genres_cmd,
+            generate_intro_script_cmd,
             test_provider_connection,
         ])
         .run(tauri::generate_context!())

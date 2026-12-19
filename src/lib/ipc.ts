@@ -272,6 +272,32 @@ export interface WatchRunRecord {
   artifacts: string[];
 }
 
+export type ResearchTriageStatus =
+  | "readyToReview"
+  | "lowConfidence"
+  | "conflictFound";
+
+export interface MetadataDiffField {
+  field: string;
+  currentValue?: string | null;
+  proposedValue?: string | null;
+  selected: boolean;
+}
+
+export interface ResearchProposal {
+  triage: ResearchTriageStatus;
+  confidence: number;
+  runtimeDeltaPct?: number | null;
+  sourceLinks: string[];
+  fields: MetadataDiffField[];
+  proposedMetadata: Metadata;
+}
+
+export interface BlurbRewrite {
+  blurb: string;
+  tagline: string;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -679,5 +705,96 @@ export const ipc = {
       return [];
     }
     return invoke<WatchRunRecord[]>("run_watch_rule_once", { rule });
+  },
+
+  async researchBook(book: Book): Promise<ResearchProposal> {
+    if (!isTauriRuntime()) {
+      const proposed: Metadata = {
+        ...book.metadata,
+        title: book.metadata.title || book.title,
+        author: "Frank Herbert",
+        narrator: "Scott Brick",
+        year: 1965,
+        publisher: "Macmillan Audio",
+        blurb: "Set on the desert planet Arrakis, Paul Atreides navigates politics and survival.",
+      };
+      return {
+        triage: "readyToReview",
+        confidence: 0.92,
+        runtimeDeltaPct: 1.4,
+        sourceLinks: ["https://openlibrary.org/search.json?q=Dune"],
+        fields: [
+          {
+            field: "author",
+            currentValue: book.metadata.author ?? null,
+            proposedValue: "Frank Herbert",
+            selected: true,
+          },
+          {
+            field: "narrator",
+            currentValue: book.metadata.narrator ?? null,
+            proposedValue: "Scott Brick",
+            selected: true,
+          },
+          {
+            field: "publisher",
+            currentValue: book.metadata.publisher ?? null,
+            proposedValue: "Macmillan Audio",
+            selected: false,
+          },
+        ],
+        proposedMetadata: proposed,
+      };
+    }
+    return invoke<ResearchProposal>("research_book_cmd", { book });
+  },
+
+  async applyResearchDiff(
+    current: Metadata,
+    proposal: ResearchProposal,
+    selectedFields: string[]
+  ): Promise<Metadata> {
+    if (!isTauriRuntime()) {
+      const set = new Set(selectedFields);
+      const p = proposal.proposedMetadata;
+      return {
+        ...current,
+        title: set.has("title") && p.title ? p.title : current.title,
+        author: set.has("author") && p.author ? p.author : current.author,
+        narrator: set.has("narrator") && p.narrator ? p.narrator : current.narrator,
+        publisher: set.has("publisher") && p.publisher ? p.publisher : current.publisher,
+        year: set.has("year") && p.year ? p.year : current.year,
+        blurb: set.has("blurb") && p.blurb ? p.blurb : current.blurb,
+      };
+    }
+    return invoke<Metadata>("apply_research_diff_cmd", {
+      current,
+      proposal,
+      selectedFields,
+    });
+  },
+
+  async rewriteBlurb(rawBlurb: string): Promise<BlurbRewrite> {
+    if (!isTauriRuntime()) {
+      const cleaned = rawBlurb.replace(/Exclusive on Audible!/g, "").trim();
+      const first = cleaned.split(".")[0]?.trim() || cleaned;
+      return { blurb: cleaned, tagline: first ? `${first}.` : "" };
+    }
+    return invoke<BlurbRewrite>("rewrite_blurb_cmd", { rawBlurb });
+  },
+
+  async generateIntroScript(
+    platformName: string,
+    metadata: Metadata,
+    volumeLabel?: string | null
+  ): Promise<string> {
+    if (!isTauriRuntime()) {
+      return `This is ${platformName}. You are listening to ${metadata.title || "this audiobook"}, written by ${metadata.author || "an acclaimed author"}.`;
+    }
+    return invoke<string>("generate_intro_script_cmd", {
+      platformName,
+      metadata,
+      volumeLabel: volumeLabel ?? null,
+    });
   },
 };

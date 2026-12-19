@@ -16,6 +16,7 @@ import {
   type MetadataProfile,
   type VolumeChapterStyle,
 } from "../lib/ipc";
+import { AiResearchPanel } from "./AiResearchPanel";
 import { AudioExportTab } from "./AudioExportTab";
 import { ChapterTimeline } from "./ChapterTimeline";
 import { CoverStudioTab } from "./CoverStudioTab";
@@ -388,6 +389,13 @@ export function BookInspector({
           onUpdateBook={onUpdateBook}
           onRequestConfirm={onRequestConfirm}
           onNotify={onNotify}
+          aiSlot={
+            <AiResearchPanel
+              book={book}
+              onUpdateBook={onUpdateBook}
+              onNotify={onNotify}
+            />
+          }
         />
       )}
 

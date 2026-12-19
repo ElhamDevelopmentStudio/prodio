@@ -212,6 +212,16 @@ describe("Prodio Studio", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Metadata & AI/i }));
     expect(screen.getByTestId("inspector-tab-metadata")).toBeInTheDocument();
 
+    // Run AI Research Book and confirm side-by-side diff table + selective apply
+    fireEvent.click(screen.getByRole("button", { name: /AI Research Book/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-diff-panel")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Apply Selected/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Author")).toHaveValue("Frank Herbert");
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "Back to Studio" }));
     expect(screen.getByTestId("studio-drop-zone")).toBeInTheDocument();
   });
