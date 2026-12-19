@@ -4,9 +4,9 @@
 
 **Blocked by:** 03: Bundled FFmpeg Sidecar, Lossless Fast-Path & First M4B Export with Batch Queue
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Loudness analyzer measures integrated LUFS & True Peak and drives two-pass linear `loudnorm` to `-16 LUFS` (stereo) / `-19 LUFS` (mono)
-- [ ] Filtergraph builder composes silence trimming, voice presets (`Voice Clarity`, `Reduce Background Hiss`, `De-Ess`), loudness norm, and pitch-preserved `atempo` cleanly in one pass
-- [ ] Export planner flips automatically from `Lossless Pass-Through` to `Re-Encode` when any DSP option is enabled
-- [ ] Audio & Export UI exposes all controls and displays the live Lossless vs Re-Encode banner
+- [x] Loudness analyzer measures integrated LUFS & True Peak and drives two-pass linear `loudnorm` to `-16 LUFS` (stereo) / `-19 LUFS` (mono)
+- [x] Filtergraph builder composes silence trimming, voice presets (`Voice Clarity`, `Reduce Background Hiss`, `De-Ess`), loudness norm, and pitch-preserved `atempo` cleanly in one pass
+- [x] Export planner flips automatically from `Lossless Pass-Through` to `Re-Encode` when any DSP option is enabled
+- [x] Audio & Export UI exposes all controls and displays the live Lossless vs Re-Encode banner

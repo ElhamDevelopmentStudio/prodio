@@ -268,6 +268,9 @@ where
             cmd.args(["-c:a", "copy"]);
         }
         ExportMode::Transcode => {
+            if let Some(fg) = crate::build_audio_filtergraph(&req.audio) {
+                cmd.args(["-af", &fg]);
+            }
             let bitrate = format!("{}k", req.bitrate_kbps.unwrap_or(96));
             cmd.args(["-c:a", "aac", "-b:a", &bitrate]);
         }

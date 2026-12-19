@@ -1,3 +1,4 @@
+pub mod audio_dsp;
 pub mod cover;
 pub mod error;
 pub mod export;
@@ -9,6 +10,7 @@ pub mod queue;
 pub mod splitter;
 pub mod timeline;
 
+pub use audio_dsp::{build_audio_filtergraph, AcxChannelTarget};
 pub use cover::{render_square_cover, CoverFitMode, CoverRecipe};
 pub use error::{ProdioError, Result};
 pub use export::{
