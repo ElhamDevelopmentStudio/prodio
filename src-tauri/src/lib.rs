@@ -2,10 +2,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use prodio_core::{
-    apply_metadata_profile, clean_slate_strip_tags, exclude_broken, export_multi, plan_export,
-    render_square_cover, scan_paths, BatchQueue, CoverRecipe, ExportPlan, ExportRequest,
-    IngestReport, JobStatus, Metadata, MetadataProfile, MultiExportReport, MultiExportRequest,
-    Project, ABPROJ_SCHEMA_VERSION,
+    apply_metadata_profile, assemble_volume, clean_slate_strip_tags, exclude_broken, export_multi,
+    plan_export, render_square_cover, scan_paths, BatchQueue, Book, CoverRecipe, ExportPlan,
+    ExportRequest, IngestReport, IntroOutroBinding, JobStatus, Metadata, MetadataProfile,
+    MultiExportReport, MultiExportRequest, Project, VolumeAssembly, VolumeChapterStyle,
+    ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -147,6 +148,16 @@ fn render_cover_preview(source_bytes: Vec<u8>, recipe: CoverRecipe) -> Result<Ve
     Ok(rendered)
 }
 
+#[tauri::command]
+fn assemble_volume_cmd(
+    title: String,
+    books: Vec<Book>,
+    style: VolumeChapterStyle,
+    binding: IntroOutroBinding,
+) -> VolumeAssembly {
+    assemble_volume(title, &books, style, &binding)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let default_threads = std::thread::available_parallelism()
@@ -173,6 +184,7 @@ pub fn run() {
             apply_metadata_template,
             clean_slate_file,
             render_cover_preview,
+            assemble_volume_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Prodio desktop application");

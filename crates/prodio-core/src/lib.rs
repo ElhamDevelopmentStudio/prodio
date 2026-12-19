@@ -3,6 +3,7 @@ pub mod error;
 pub mod export;
 pub mod ingest;
 pub mod metadata;
+pub mod packaging;
 pub mod project;
 pub mod queue;
 
@@ -20,6 +21,10 @@ pub use ingest::{
 pub use metadata::{
     apply_metadata_profile, clean_slate_strip_tags, expand_tokens, fetch_metadata_candidates,
     HttpTransport, MetadataCandidate, MetadataProfile, MetadataSource,
+};
+pub use packaging::{
+    assemble_volume, IntroOutroBinding, MarketingAsset, MarketingAssetKind, VolumeAssembly,
+    VolumeChapterStyle,
 };
 pub use project::{Book, Chapter, Metadata, Project, SourceFile, Volume, ABPROJ_SCHEMA_VERSION};
 pub use queue::{BatchQueue, JobState, JobStatus};

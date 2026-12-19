@@ -4,9 +4,9 @@
 
 **Blocked by:** 03: Bundled FFmpeg Sidecar, Lossless Fast-Path & First M4B Export with Batch Queue
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Global Intro/Outro asset library stores reusable audio clips with per-volume prepend/append toggles, silence gap (e.g. 1.5s), and crossfade options
-- [ ] Volume/Box-Set builder merges multiple books with either shifted linear chapter numbering (`Ch 1-10`, `Ch 11-20`) or hierarchical `Part 1: Book Title -> Chapter 1` markers
-- [ ] Export pipeline concatenates intros/outros and multi-book tracks seamlessly with exact adjusted chapter timestamps
-- [ ] UI supports Intro/Outro library management and drag-and-drop Volume/Box-Set assembly in `Tracks & Volumes`
+- [x] Global Intro/Outro asset library stores reusable audio clips with per-volume prepend/append toggles, silence gap (e.g. 1.5s), and crossfade options
+- [x] Volume/Box-Set builder merges multiple books with either shifted linear chapter numbering (`Ch 1-10`, `Ch 11-20`) or hierarchical `Part 1: Book Title -> Chapter 1` markers
+- [x] Export pipeline concatenates intros/outros and multi-book tracks seamlessly with exact adjusted chapter timestamps
+- [x] UI supports Intro/Outro library management and drag-and-drop Volume/Box-Set assembly in `Tracks & Volumes`
