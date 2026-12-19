@@ -2,11 +2,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use prodio_core::{
-    apply_metadata_profile, assemble_volume, clean_slate_strip_tags, exclude_broken, export_multi,
-    extract_waveform_peaks, plan_export, render_square_cover, scan_paths, BatchQueue, Book,
-    CoverRecipe, ExportPlan, ExportRequest, IngestReport, IntroOutroBinding, JobStatus, Metadata,
-    MetadataProfile, MultiExportReport, MultiExportRequest, Project, VolumeAssembly,
-    VolumeChapterStyle, WaveformPeaks, ABPROJ_SCHEMA_VERSION,
+    apply_metadata_profile, assemble_volume, auto_split_chapters, clean_slate_strip_tags,
+    exclude_broken, export_multi, extract_waveform_peaks, plan_export, render_square_cover,
+    scan_paths, BatchQueue, Book, Chapter, CoverRecipe, ExportPlan, ExportRequest, IngestReport,
+    IntroOutroBinding, JobStatus, Metadata, MetadataProfile, MultiExportReport, MultiExportRequest,
+    Project, SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle, WaveformPeaks,
+    ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -164,6 +165,12 @@ fn get_waveform_peaks(path: String, buckets: usize) -> Result<WaveformPeaks, Api
     Ok(wf)
 }
 
+#[tauri::command]
+fn auto_split_file(path: String, config: SilenceSplitConfig) -> Result<Vec<Chapter>, ApiError> {
+    let chapters = auto_split_chapters(&PathBuf::from(path), &config, None)?;
+    Ok(chapters)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let default_threads = std::thread::available_parallelism()
@@ -192,6 +199,7 @@ pub fn run() {
             render_cover_preview,
             assemble_volume_cmd,
             get_waveform_peaks,
+            auto_split_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Prodio desktop application");
