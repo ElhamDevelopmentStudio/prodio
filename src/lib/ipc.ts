@@ -171,6 +171,12 @@ export interface WaveformPeaks {
   peaks: number[];
 }
 
+export interface SilenceSplitConfig {
+  silenceAmplitude: number;
+  minSilenceMs: number;
+  minChapterMs: number;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -474,5 +480,23 @@ export const ipc = {
       return { durationMs: 420_000, sampleRate: 44100, peaks };
     }
     return invoke<WaveformPeaks>("get_waveform_peaks", { path, buckets });
+  },
+
+  async autoSplitFile(
+    path: string,
+    config: SilenceSplitConfig,
+    useWhisper: boolean
+  ): Promise<Chapter[]> {
+    if (!isTauriRuntime()) {
+      return [
+        { id: crypto.randomUUID(), title: "Chapter 1", startMs: 0, endMs: 210_000 },
+        { id: crypto.randomUUID(), title: "Chapter 2", startMs: 210_000, endMs: 420_000 },
+      ];
+    }
+    return invoke<Chapter[]>("auto_split_file", {
+      path,
+      config,
+      useWhisper,
+    });
   },
 };

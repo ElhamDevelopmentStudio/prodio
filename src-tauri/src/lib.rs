@@ -8,7 +8,7 @@ use prodio_core::{
     ExportPlan, ExportRequest, IngestReport, IntroOutroBinding, JobStatus, LlmProviderConfig,
     Metadata, MetadataProfile, MultiExportReport, MultiExportRequest, OsKeyringStore, Project,
     ReqwestHttpTransport, SearchProviderKind, SecretStore, SilenceSplitConfig, VolumeAssembly,
-    VolumeChapterStyle, WaveformPeaks, ABPROJ_SCHEMA_VERSION,
+    VolumeChapterStyle, WaveformPeaks, WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -167,8 +167,26 @@ fn get_waveform_peaks(path: String, buckets: usize) -> Result<WaveformPeaks, Api
 }
 
 #[tauri::command]
-fn auto_split_file(path: String, config: SilenceSplitConfig) -> Result<Vec<Chapter>, ApiError> {
-    let chapters = auto_split_chapters(&PathBuf::from(path), &config, None)?;
+async fn auto_split_file(
+    path: String,
+    config: SilenceSplitConfig,
+    use_whisper: Option<bool>,
+) -> Result<Vec<Chapter>, ApiError> {
+    let chapters = tokio::task::spawn_blocking(move || -> Result<Vec<Chapter>, ApiError> {
+        let whisper = WhisperCliTranscriber::default();
+        let stt: Option<&dyn prodio_core::SpeechTranscriber> = if use_whisper.unwrap_or(false) {
+            Some(&whisper)
+        } else {
+            None
+        };
+        let res = auto_split_chapters(&PathBuf::from(path), &config, stt)?;
+        Ok(res)
+    })
+    .await
+    .map_err(|e| ApiError {
+        code: "JOIN_ERROR".to_string(),
+        message: e.to_string(),
+    })??;
     Ok(chapters)
 }
 

@@ -35,8 +35,9 @@ pub use cover::{
 pub use error::{ProdioError, Result};
 pub use export::{
     build_ffmetadata, export_m4b, export_multi, parse_ffmpeg_progress, plan_export,
-    AudioProcessingOptions, ExportFormat, ExportMode, ExportPlan, ExportProgress, ExportRequest,
-    ExportResult, MultiExportProfile, MultiExportReport, MultiExportRequest, SidecarOptions,
+    resolve_ffmpeg_bin, AudioProcessingOptions, ExportFormat, ExportMode, ExportPlan,
+    ExportProgress, ExportRequest, ExportResult, MultiExportProfile, MultiExportReport,
+    MultiExportRequest, SidecarOptions,
 };
 pub use ingest::{
     exclude_broken, scan_paths, IngestGrouping, IngestIssue, IngestIssueKind, IngestReport,
@@ -54,7 +55,7 @@ pub use project::{Book, Chapter, Metadata, Project, SourceFile, Volume, ABPROJ_S
 pub use queue::{BatchQueue, JobState, JobStatus};
 pub use splitter::{
     auto_split_chapters, detect_silence_splits, extract_spoken_chapter_title, SilenceSplitConfig,
-    SpeechTranscriber,
+    SpeechTranscriber, WhisperCliTranscriber,
 };
 pub use timeline::{
     extract_waveform_peaks, merge_chapters, move_chapter_boundary, rename_chapter,

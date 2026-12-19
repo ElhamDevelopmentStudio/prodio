@@ -1,9 +1,11 @@
+use std::fs;
 use std::path::Path;
+use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{extract_waveform_peaks, Chapter, Result};
+use crate::{extract_waveform_peaks, resolve_ffmpeg_bin, Chapter, ProdioError, Result};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +35,77 @@ pub trait SpeechTranscriber: Send + Sync {
         start_ms: u64,
         duration_ms: u64,
     ) -> Result<String>;
+}
+
+/// Local whisper.cpp CLI adapter (`whisper-cli`) that extracts a short 16kHz mono
+/// WAV slice with FFmpeg and transcribes only the target window.
+pub struct WhisperCliTranscriber {
+    pub binary: String,
+    pub model_path: Option<String>,
+}
+
+impl Default for WhisperCliTranscriber {
+    fn default() -> Self {
+        Self {
+            binary: std::env::var("PRODIO_WHISPER_BIN")
+                .unwrap_or_else(|_| "whisper-cli".to_string()),
+            model_path: std::env::var("PRODIO_WHISPER_MODEL").ok(),
+        }
+    }
+}
+
+impl SpeechTranscriber for WhisperCliTranscriber {
+    fn transcribe_window(
+        &self,
+        audio_path: &Path,
+        start_ms: u64,
+        duration_ms: u64,
+    ) -> Result<String> {
+        let model = self.model_path.as_deref().ok_or_else(|| {
+            ProdioError::InvalidProject(
+                "PRODIO_WHISPER_MODEL not configured; falling back to silence-only naming"
+                    .to_string(),
+            )
+        })?;
+
+        let tmp_wav = std::env::temp_dir().join(format!("prodio-stt-{}.wav", Uuid::new_v4()));
+        let start_s = format!("{:.3}", start_ms as f64 / 1000.0);
+        let dur_s = format!("{:.3}", duration_ms.max(1000) as f64 / 1000.0);
+
+        let slice = Command::new(resolve_ffmpeg_bin())
+            .args(["-y", "-v", "error", "-ss", &start_s, "-t", &dur_s, "-i"])
+            .arg(audio_path)
+            .args(["-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le"])
+            .arg(&tmp_wav)
+            .output()?;
+        if !slice.status.success() {
+            let _ = fs::remove_file(&tmp_wav);
+            return Err(ProdioError::InvalidProject(
+                "ffmpeg slice extraction failed for Whisper".to_string(),
+            ));
+        }
+
+        let out = Command::new(&self.binary)
+            .args(["-m", model, "-f"])
+            .arg(&tmp_wav)
+            .args(["--no-timestamps"])
+            .output();
+        let _ = fs::remove_file(&tmp_wav);
+
+        let out = out.map_err(|e| {
+            ProdioError::InvalidProject(format!(
+                "whisper binary '{}' unavailable: {e}",
+                self.binary
+            ))
+        })?;
+        if !out.status.success() {
+            return Err(ProdioError::InvalidProject(format!(
+                "whisper transcription failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            )));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
 }
 
 fn word_to_number(word: &str) -> Option<&'static str> {

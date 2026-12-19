@@ -4,9 +4,9 @@
 
 **Blocked by:** 19: Interactive Waveform Canvas & Visual Chapter Timeline Editor
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `prodio-core` provides a `WhisperCliTranscriber` adapter (invoking local `whisper-cli` / `whisper` binary with FFmpeg 5s slice extraction) behind the `SpeechTranscriber` trait
-- [ ] `auto_split_file` Tauri command supports optional Whisper naming toggle alongside silence threshold & minimum silence duration
-- [ ] `Chapters & Timeline` exposes the `Auto-Split` toolbar with preview count, Whisper toggle, and confirmation-gated `Apply Chapters` with History rollback
-- [ ] Rust & frontend seam tests verify auto-split preview, Whisper adapter graceful fallback when binary is absent, and applying chapters
+- [x] `prodio-core` provides a `WhisperCliTranscriber` adapter (invoking local `whisper-cli` / `whisper` binary with FFmpeg 5s slice extraction) behind the `SpeechTranscriber` trait
+- [x] `auto_split_file` Tauri command supports optional Whisper naming toggle alongside silence threshold & minimum silence duration
+- [x] `Chapters & Timeline` exposes the `Auto-Split` toolbar with preview count, Whisper toggle, and confirmation-gated `Apply Chapters` with History rollback
+- [x] Rust & frontend seam tests verify auto-split preview, Whisper adapter graceful fallback when binary is absent, and applying chapters

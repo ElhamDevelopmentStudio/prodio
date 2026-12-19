@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowsMerge, Scissors } from "@phosphor-icons/react";
+import { ArrowsMerge, MagicWand, Scissors } from "@phosphor-icons/react";
 import { ipc, type Book, type Chapter, type WaveformPeaks } from "../lib/ipc";
 
 function formatTime(ms: number): string {
@@ -30,6 +30,38 @@ export function ChapterTimeline({
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState<1 | 2 | 4>(1);
   const [cursorMs, setCursorMs] = useState<number>(0);
+  const [minSilenceMs, setMinSilenceMs] = useState(1500);
+  const [useWhisper, setUseWhisper] = useState(false);
+  const [splitting, setSplitting] = useState(false);
+
+  async function handleAutoSplit() {
+    if (!firstSource) return;
+    setSplitting(true);
+    setError(null);
+    try {
+      const proposed = await ipc.autoSplitFile(
+        firstSource,
+        {
+          silenceAmplitude: 0.02,
+          minSilenceMs,
+          minChapterMs: 5000,
+        },
+        useWhisper
+      );
+      onUpdateBook(
+        { ...book, chapters: proposed },
+        "Auto-Split Chapters",
+        `Detected ${proposed.length} chapters (min silence ${minSilenceMs}ms${useWhisper ? ", Whisper naming" : ""})`
+      );
+      onNotify(`Auto-split detected ${proposed.length} chapters.`);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Auto-split failed on source file."
+      );
+    } finally {
+      setSplitting(false);
+    }
+  }
 
   const firstSource = book.sources[0]?.path;
   const totalDurationMs =
@@ -178,6 +210,52 @@ export function ChapterTimeline({
               Split at Cursor
             </button>
           </div>
+        </div>
+
+        {/* Auto-Split Silence/VAD + Optional Local Whisper Toolbar */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            flexWrap: "wrap",
+            padding: "10px 12px",
+            borderRadius: 8,
+            background: "var(--bg-subtle)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+              <span className="muted">Min silence (ms):</span>
+              <input
+                type="number"
+                className="input mono"
+                style={{ width: 90, padding: "4px 8px" }}
+                min={300}
+                step={250}
+                value={minSilenceMs}
+                onChange={(e) => setMinSilenceMs(Number(e.target.value))}
+              />
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={useWhisper}
+                onChange={(e) => setUseWhisper(e.target.checked)}
+              />
+              <span>Local Whisper 5s chapter naming</span>
+            </label>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={splitting || !firstSource}
+            onClick={() => void handleAutoSplit()}
+          >
+            <MagicWand size={14} />
+            {splitting ? "Detecting..." : "Auto-Split Clumped File"}
+          </button>
         </div>
 
         {extraToolbar}
