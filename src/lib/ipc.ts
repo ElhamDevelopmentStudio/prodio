@@ -213,6 +213,47 @@ export interface CoverRecipe {
   cornerWatermark: boolean;
 }
 
+export type ExportFormat =
+  | "m4b"
+  | "mp3Single"
+  | "mp3Split"
+  | "flac"
+  | "opus"
+  | "ogg";
+
+export interface AudioProcessingOptions {
+  normalizeLufs?: number | null;
+  trimSilence: boolean;
+  voicePreset?: string | null;
+  speedFactor?: number | null;
+}
+
+export interface SidecarOptions {
+  chaptersTxt: boolean;
+  cueSheet: boolean;
+  metadataJson: boolean;
+  coverJpg: boolean;
+}
+
+export interface MultiExportProfile {
+  name: string;
+  formats: ExportFormat[];
+  zipSplitMp3: boolean;
+  bitrateKbps?: number | null;
+  sidecars: SidecarOptions;
+}
+
+export interface MultiExportRequest {
+  baseName: string;
+  sources: string[];
+  chapters: Chapter[];
+  metadata: Metadata;
+  audio: AudioProcessingOptions;
+  coverBytes?: number[] | null;
+  outputDir: string;
+  profile: MultiExportProfile;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -603,5 +644,15 @@ export const ipc = {
       ];
     }
     return invoke<CoverCandidate[]>("find_cover_candidates", { query });
+  },
+
+  async enqueueExportJob(
+    label: string,
+    request: MultiExportRequest
+  ): Promise<string> {
+    if (!isTauriRuntime()) {
+      return crypto.randomUUID();
+    }
+    return invoke<string>("enqueue_export_job", { label, request });
   },
 };

@@ -16,6 +16,7 @@ import {
   type MetadataProfile,
   type VolumeChapterStyle,
 } from "../lib/ipc";
+import { AudioExportTab } from "./AudioExportTab";
 import { ChapterTimeline } from "./ChapterTimeline";
 import { CoverStudioTab } from "./CoverStudioTab";
 import { MetadataTab } from "./MetadataTab";
@@ -393,12 +394,11 @@ export function BookInspector({
       {tab === "cover" && <CoverStudioTab book={book} onNotify={onNotify} />}
 
       {tab === "export" && (
-        <div className="card" data-testid="inspector-tab-export">
-          <strong style={{ fontSize: 14 }}>Audio & Export</strong>
-          <p className="muted" style={{ marginTop: 6 }}>
-            Configure ACX loudness, voice presets, formats, and sidecars.
-          </p>
-        </div>
+        <AudioExportTab
+          book={book}
+          onNotify={onNotify}
+          onJobEnqueued={() => onEnqueueExport(book.title)}
+        />
       )}
     </div>
   );

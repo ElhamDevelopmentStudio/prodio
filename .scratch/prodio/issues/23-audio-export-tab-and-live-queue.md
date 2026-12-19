@@ -4,9 +4,9 @@
 
 **Blocked by:** 16: Book Inspector Shell & Native `.abproj` Open / Save Dialogs, 18: Tracks & Volumes Inspector Tab + Persistent Global Intro/Outro Audio Library
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Inspector `Audio & Export` tab displays live `Lossless Pass-Through` vs `Re-Encode Required` banner driven by `plan_export_cmd`
-- [ ] Users configure ACX loudness, silence trim, voice EQ preset, speed factor, target formats, sidecars, and output folder (via Finder picker)
-- [ ] `enqueue_export_job` Tauri command spawns a real background Tokio task executing `export_multi` and updating `BatchQueue` progress/completion/error state
-- [ ] Queue UI polls/reflects real job states (`queued`, `running`, `completed`, `failed`, `cancelled`) with error recovery and retry
+- [x] Inspector `Audio & Export` tab displays live `Lossless Pass-Through` vs `Re-Encode Required` banner driven by `plan_export_cmd`
+- [x] Users configure ACX loudness, silence trim, voice EQ preset, speed factor, target formats, sidecars, and output folder (via Finder picker)
+- [x] `enqueue_export_job` Tauri command spawns a real background Tokio task executing `export_multi` and updating `BatchQueue` progress/completion/error state
+- [x] Queue UI polls/reflects real job states (`queued`, `running`, `completed`, `failed`, `cancelled`) with error recovery and retry

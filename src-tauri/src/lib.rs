@@ -6,11 +6,11 @@ use prodio_core::{
     exclude_broken, export_multi, extract_waveform_peaks, fetch_cover_candidates,
     fetch_metadata_candidates, plan_export, render_square_cover, scan_paths, test_llm_connection,
     BatchQueue, Book, Chapter, ConnectionTestReport, CoverCandidate, CoverRecipe, ExportPlan,
-    ExportRequest, IngestReport, IntroOutroBinding, JobStatus, LlmProviderConfig, Metadata,
-    MetadataCandidate, MetadataProfile, MultiExportReport, MultiExportRequest, OsKeyringStore,
-    Project, ReqwestHttpTransport, SearchProviderKind, SecretStore, SilenceSplitConfig,
-    VolumeAssembly, VolumeChapterStyle, WaveformPeaks, WhisperCliTranscriber,
-    ABPROJ_SCHEMA_VERSION,
+    ExportProgress, ExportRequest, IngestReport, IntroOutroBinding, JobState, JobStatus,
+    LlmProviderConfig, Metadata, MetadataCandidate, MetadataProfile, MultiExportReport,
+    MultiExportRequest, OsKeyringStore, Project, ReqwestHttpTransport, SearchProviderKind,
+    SecretStore, SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle, WaveformPeaks,
+    WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -112,6 +112,75 @@ fn get_queue_snapshot(state: State<'_, AppState>) -> QueueSnapshot {
 #[tauri::command]
 fn enqueue_job(label: String, state: State<'_, AppState>) -> String {
     state.queue.enqueue(label)
+}
+
+#[tauri::command]
+fn enqueue_export_job(
+    label: String,
+    request: MultiExportRequest,
+    state: State<'_, AppState>,
+) -> String {
+    let job_id = state.queue.enqueue(label);
+    let queue = Arc::clone(&state.queue);
+    let id_clone = job_id.clone();
+
+    tauri::async_runtime::spawn(async move {
+        queue.update_job(
+            &id_clone,
+            JobState::Running,
+            ExportProgress {
+                percent: 10.0,
+                out_time_ms: 0,
+                eta_secs: None,
+                stage: "exporting".to_string(),
+            },
+            None,
+        );
+        let res = tokio::task::spawn_blocking(move || export_multi(&request)).await;
+        match res {
+            Ok(Ok(_report)) => {
+                queue.update_job(
+                    &id_clone,
+                    JobState::Completed,
+                    ExportProgress {
+                        percent: 100.0,
+                        out_time_ms: 0,
+                        eta_secs: Some(0),
+                        stage: "completed".to_string(),
+                    },
+                    None,
+                );
+            }
+            Ok(Err(e)) => {
+                queue.update_job(
+                    &id_clone,
+                    JobState::Failed,
+                    ExportProgress {
+                        percent: 0.0,
+                        out_time_ms: 0,
+                        eta_secs: None,
+                        stage: "failed".to_string(),
+                    },
+                    Some(e.to_string()),
+                );
+            }
+            Err(e) => {
+                queue.update_job(
+                    &id_clone,
+                    JobState::Failed,
+                    ExportProgress {
+                        percent: 0.0,
+                        out_time_ms: 0,
+                        eta_secs: None,
+                        stage: "failed".to_string(),
+                    },
+                    Some(e.to_string()),
+                );
+            }
+        }
+    });
+
+    job_id
 }
 
 #[tauri::command]
@@ -291,6 +360,7 @@ pub fn run() {
             run_multi_export,
             get_queue_snapshot,
             enqueue_job,
+            enqueue_export_job,
             set_queue_paused,
             set_max_threads,
             cancel_job,
