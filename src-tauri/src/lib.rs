@@ -13,8 +13,8 @@ use prodio_core::{
     IngestReport, IntroOutroBinding, JobState, JobStatus, LlmProviderConfig, Metadata,
     MetadataCandidate, MetadataProfile, MultiExportReport, MultiExportRequest, OsKeyringStore,
     Project, ReqwestHttpTransport, ResearchProposal, SearchProviderKind, SecretStore,
-    SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle, WatchRule, WatchRunRecord,
-    WaveformPeaks, WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
+    SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle, WatchDaemon, WatchDaemonStatus,
+    WatchRule, WatchRunRecord, WaveformPeaks, WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -54,6 +54,7 @@ pub struct QueueSnapshot {
 struct AppState {
     queue: Arc<BatchQueue>,
     watch_processed: Arc<Mutex<HashSet<PathBuf>>>,
+    watch_daemon: Mutex<Option<WatchDaemon>>,
 }
 
 #[tauri::command]
@@ -340,6 +341,23 @@ async fn run_watch_rule_once(
 }
 
 #[tauri::command]
+fn sync_watch_daemon(
+    rules: Vec<WatchRule>,
+    state: State<'_, AppState>,
+) -> Result<WatchDaemonStatus, ApiError> {
+    let mut guard = state.watch_daemon.lock().map_err(|e| ApiError {
+        code: "LOCK_ERROR".to_string(),
+        message: e.to_string(),
+    })?;
+    // Drop existing daemon before starting new one so old threads stop cleanly.
+    guard.take();
+    let daemon = WatchDaemon::start(rules)?;
+    let status = daemon.status();
+    *guard = Some(daemon);
+    Ok(status)
+}
+
+#[tauri::command]
 async fn find_cover_candidates(query: String) -> Result<Vec<CoverCandidate>, ApiError> {
     let results = tokio::task::spawn_blocking(move || -> Result<Vec<CoverCandidate>, ApiError> {
         let transport = ReqwestHttpTransport::new()?;
@@ -449,6 +467,7 @@ pub fn run() {
         .manage(AppState {
             queue: Arc::new(BatchQueue::new(default_threads)),
             watch_processed: Arc::new(Mutex::new(HashSet::new())),
+            watch_daemon: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             get_app_info,
@@ -477,6 +496,7 @@ pub fn run() {
             has_provider_api_key,
             delete_provider_api_key,
             run_watch_rule_once,
+            sync_watch_daemon,
             find_cover_candidates,
             fetch_book_metadata,
             research_book_cmd,

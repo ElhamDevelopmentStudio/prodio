@@ -4,9 +4,9 @@
 
 **Blocked by:** 27: Live Streaming Queue Progress, Real FFmpeg ETA & Reveal in Finder
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `WatchDaemon` in `prodio-core` uses `notify` + settle debounce to watch multiple `WatchRule` inbox folders and trigger `process_inbox_once` automatically on new drops
-- [ ] `sync_watch_daemon` Tauri command starts/reloads the background daemon whenever Watch Rules are added, toggled, or removed in the UI
-- [ ] Watch Folders UI shows live daemon status (`Daemon Active` vs `Idle`) and syncs rules to Rust automatically
-- [ ] Integration test verifies dropping a synthetic audiobook folder into a watched temp Inbox auto-produces an `.m4b` in Outbox without manual polling
+- [x] `WatchDaemon` in `prodio-core` uses `notify` + settle debounce to watch multiple `WatchRule` inbox folders and trigger `process_inbox_once` automatically on new drops
+- [x] `sync_watch_daemon` Tauri command starts/reloads the background daemon whenever Watch Rules are added, toggled, or removed in the UI
+- [x] Watch Folders UI shows live daemon status (`Daemon Active` vs `Idle`) and syncs rules to Rust automatically
+- [x] Integration test verifies dropping a synthetic audiobook folder into a watched temp Inbox auto-produces an `.m4b` in Outbox without manual polling

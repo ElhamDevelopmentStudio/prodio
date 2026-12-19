@@ -62,4 +62,4 @@ pub use timeline::{
     extract_waveform_peaks, merge_chapters, move_chapter_boundary, rename_chapter,
     split_chapter_at, WaveformPeaks,
 };
-pub use watch::{process_inbox_once, WatchRule, WatchRunRecord};
+pub use watch::{process_inbox_once, WatchDaemon, WatchDaemonStatus, WatchRule, WatchRunRecord};

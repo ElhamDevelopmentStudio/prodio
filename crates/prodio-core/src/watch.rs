@@ -1,14 +1,19 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime};
 
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
     apply_metadata_profile, exclude_broken, export_multi, scan_paths, AudioProcessingOptions,
-    Chapter, Metadata, MetadataProfile, MultiExportProfile, MultiExportRequest, Result,
+    Chapter, Metadata, MetadataProfile, MultiExportProfile, MultiExportRequest, ProdioError,
+    Result,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -123,4 +128,154 @@ pub fn process_inbox_once(
     }
 
     Ok(records)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchDaemonStatus {
+    pub active: bool,
+    pub watched_rules: usize,
+    pub watched_paths: Vec<PathBuf>,
+    pub recent_runs: Vec<WatchRunRecord>,
+}
+
+/// Cross-platform background `notify` filesystem watcher for enabled WatchRules.
+/// Automatically debounces filesystem events and runs `process_inbox_once`.
+pub struct WatchDaemon {
+    _watcher: Option<RecommendedWatcher>,
+    stop_flag: Arc<AtomicBool>,
+    worker: Option<JoinHandle<()>>,
+    watched_rules: usize,
+    watched_paths: Vec<PathBuf>,
+    recent_runs: Arc<Mutex<Vec<WatchRunRecord>>>,
+}
+
+impl WatchDaemon {
+    pub fn start(rules: Vec<WatchRule>) -> Result<Self> {
+        let active_rules: Vec<WatchRule> = rules
+            .into_iter()
+            .filter(|r| r.enabled && r.inbox_dir.exists())
+            .collect();
+
+        let recent_runs = Arc::new(Mutex::new(Vec::new()));
+        if active_rules.is_empty() {
+            return Ok(Self {
+                _watcher: None,
+                stop_flag: Arc::new(AtomicBool::new(false)),
+                worker: None,
+                watched_rules: 0,
+                watched_paths: Vec::new(),
+                recent_runs,
+            });
+        }
+
+        let (tx, rx) = mpsc::channel::<()>();
+        let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+            if res.is_ok() {
+                let _ = tx.send(());
+            }
+        })
+        .map_err(|e| ProdioError::InvalidProject(format!("failed to create watcher: {e}")))?;
+
+        let mut watched_paths = Vec::new();
+        for rule in &active_rules {
+            watcher
+                .watch(&rule.inbox_dir, RecursiveMode::Recursive)
+                .map_err(|e| {
+                    ProdioError::InvalidProject(format!(
+                        "failed to watch {}: {e}",
+                        rule.inbox_dir.display()
+                    ))
+                })?;
+            watched_paths.push(rule.inbox_dir.clone());
+        }
+
+        let stop_flag = Arc::new(AtomicBool::new(false));
+        let stop_clone = Arc::clone(&stop_flag);
+        let runs_clone = Arc::clone(&recent_runs);
+        let watched_rules = active_rules.len();
+
+        let worker = thread::spawn(move || {
+            let mut processed: HashSet<PathBuf> = HashSet::new();
+            let mut pending_settle = false;
+
+            while !stop_clone.load(Ordering::Relaxed) {
+                let triggered = match rx.recv_timeout(Duration::from_millis(200)) {
+                    Ok(()) => {
+                        while rx.try_recv().is_ok() {}
+                        true
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => pending_settle,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                };
+
+                if !triggered || stop_clone.load(Ordering::Relaxed) {
+                    continue;
+                }
+
+                // Short debounce to allow multi-file drops to settle before scanning.
+                let debounce_ms = active_rules
+                    .iter()
+                    .map(|r| r.settle_delay_ms)
+                    .min()
+                    .unwrap_or(50)
+                    .clamp(30, 300);
+                thread::sleep(Duration::from_millis(debounce_ms));
+                while rx.try_recv().is_ok() {}
+
+                let mut any_unsettled = false;
+                for rule in &active_rules {
+                    if let Ok(records) = process_inbox_once(rule, &mut processed) {
+                        if !records.is_empty() {
+                            if let Ok(mut guard) = runs_clone.lock() {
+                                guard.extend(records);
+                            }
+                        }
+                    }
+                    if let Ok(entries) = fs::read_dir(&rule.inbox_dir) {
+                        for entry in entries.flatten() {
+                            if !processed.contains(&entry.path()) {
+                                any_unsettled = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                pending_settle = any_unsettled;
+            }
+        });
+
+        Ok(Self {
+            _watcher: Some(watcher),
+            stop_flag,
+            worker: Some(worker),
+            watched_rules,
+            watched_paths,
+            recent_runs,
+        })
+    }
+
+    pub fn status(&self) -> WatchDaemonStatus {
+        let recent_runs = self
+            .recent_runs
+            .lock()
+            .map(|r| r.clone())
+            .unwrap_or_default();
+        WatchDaemonStatus {
+            active: self._watcher.is_some(),
+            watched_rules: self.watched_rules,
+            watched_paths: self.watched_paths.clone(),
+            recent_runs,
+        }
+    }
+}
+
+impl Drop for WatchDaemon {
+    fn drop(&mut self) {
+        self.stop_flag.store(true, Ordering::Relaxed);
+        self._watcher.take();
+        if let Some(handle) = self.worker.take() {
+            let _ = handle.join();
+        }
+    }
 }

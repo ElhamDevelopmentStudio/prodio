@@ -42,6 +42,8 @@ import {
   type Project,
   type QueueSnapshot,
   type ScannedBook,
+  type WatchDaemonStatus,
+  type WatchRule,
 } from "./lib/ipc";
 
 interface TemplateItem {
@@ -141,6 +143,13 @@ export function App() {
     useState<MarketingAsset[]>(loadSavedAssets);
   const [watchRules, setWatchRules] =
     useState<WatchRuleItem[]>(loadSavedWatchRules);
+  const [watchDaemonStatus, setWatchDaemonStatus] =
+    useState<WatchDaemonStatus>({
+      active: false,
+      watchedRules: 0,
+      watchedPaths: [],
+      recentRuns: [],
+    });
 
   // Queue state
   const [queue, setQueue] = useState<QueueSnapshot>({
@@ -201,6 +210,41 @@ export function App() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [section, queue.jobs]);
+
+  // Sync background notify WatchDaemon whenever Watch Rules change
+  useEffect(() => {
+    const payload: WatchRule[] = watchRules.map((r) => ({
+      id: r.id,
+      name: r.name,
+      inboxDir: r.inbox,
+      outboxDir: r.outbox,
+      enabled: r.enabled,
+      settleDelayMs: 500,
+      metadataProfile: null,
+      exportProfile: {
+        name: "Auto M4B",
+        formats: ["m4b"],
+        zipSplitMp3: false,
+        bitrateKbps: 64,
+        sidecars: {
+          chaptersTxt: false,
+          cueSheet: false,
+          metadataJson: true,
+          coverJpg: false,
+        },
+      },
+      audio: {
+        normalizeLufs: -16,
+        trimSilence: false,
+        voicePreset: null,
+        speedFactor: null,
+      },
+    }));
+    void ipc
+      .syncWatchDaemon(payload)
+      .then(setWatchDaemonStatus)
+      .catch(() => {});
+  }, [watchRules]);
 
   // Native Tauri drag-and-drop listener for folders & archives
   useEffect(() => {
@@ -1194,9 +1238,19 @@ export function App() {
                 }}
               >
                 <div>
-                  <h2 style={{ fontSize: 16, fontWeight: 600 }}>
-                    Watch Folders
-                  </h2>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <h2 style={{ fontSize: 16, fontWeight: 600 }}>
+                      Watch Folders
+                    </h2>
+                    <span
+                      className={`pill ${watchDaemonStatus.active ? "pill-active" : ""}`}
+                      data-testid="watch-daemon-status"
+                    >
+                      {watchDaemonStatus.active
+                        ? `Daemon Active · ${watchDaemonStatus.watchedRules}`
+                        : "Idle"}
+                    </span>
+                  </div>
                   <p className="muted">
                     Automatically ingest books dropped in an Inbox folder and
                     export finished packages to Outbox.

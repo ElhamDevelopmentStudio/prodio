@@ -299,6 +299,13 @@ export interface BlurbRewrite {
   tagline: string;
 }
 
+export interface WatchDaemonStatus {
+  active: boolean;
+  watchedRules: number;
+  watchedPaths: string[];
+  recentRuns: WatchRunRecord[];
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -789,6 +796,19 @@ export const ipc = {
       return { blurb: cleaned, tagline: first ? `${first}.` : "" };
     }
     return invoke<BlurbRewrite>("rewrite_blurb_cmd", { rawBlurb });
+  },
+
+  async syncWatchDaemon(rules: WatchRule[]): Promise<WatchDaemonStatus> {
+    if (!isTauriRuntime()) {
+      const enabled = rules.filter((r) => r.enabled);
+      return {
+        active: enabled.length > 0,
+        watchedRules: enabled.length,
+        watchedPaths: enabled.map((r) => r.inboxDir),
+        recentRuns: [],
+      };
+    }
+    return invoke<WatchDaemonStatus>("sync_watch_daemon", { rules });
   },
 
   async generateIntroScript(

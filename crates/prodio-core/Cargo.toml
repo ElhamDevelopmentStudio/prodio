@@ -9,6 +9,7 @@ image.workspace = true
 keyring.workspace = true
 lofty.workspace = true
 natord.workspace = true
+notify.workspace = true
 rayon.workspace = true
 reqwest.workspace = true
 serde.workspace = true
