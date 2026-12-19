@@ -1,3 +1,4 @@
+pub mod ai_research;
 pub mod ai_settings;
 pub mod audio_dsp;
 pub mod cover;
@@ -12,6 +13,10 @@ pub mod splitter;
 pub mod timeline;
 pub mod watch;
 
+pub use ai_research::{
+    apply_selected_diff, extract_book_clues, research_book, BookClues, MetadataDiffField,
+    ResearchProposal, ResearchTriageStatus,
+};
 pub use ai_settings::{
     estimate_batch_tokens, test_llm_connection, ConnectionTestReport, InMemorySecretStore,
     LlmProviderConfig, OsKeyringStore, SearchProviderKind, SecretStore,
