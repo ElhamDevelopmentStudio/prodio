@@ -15,12 +15,13 @@ pub mod timeline;
 pub mod watch;
 
 pub use ai_assistant::{
-    batch_research_books, generate_intro_script, normalize_genres, rewrite_blurb_house_style,
-    smart_name_chapters, BatchResearchItem, BlurbRewrite,
+    batch_research_books, generate_intro_script, llm_rewrite_blurb, normalize_genres,
+    rewrite_blurb_house_style, smart_name_chapters, BatchResearchItem, BlurbRewrite,
 };
 pub use ai_research::{
-    apply_selected_diff, extract_book_clues, research_book, BookClues, MetadataDiffField,
-    ResearchProposal, ResearchTriageStatus,
+    apply_selected_diff, extract_book_clues, research_book, research_book_with_provider,
+    search_web_snippets, BookClues, MetadataDiffField, ResearchProposal, ResearchTriageStatus,
+    WebSearchSnippet,
 };
 pub use ai_settings::{
     estimate_batch_tokens, test_llm_connection, ConnectionTestReport, InMemorySecretStore,
@@ -30,7 +31,8 @@ pub use ai_settings::{
 pub use audio_dsp::{build_audio_filtergraph, AcxChannelTarget};
 pub use cover::{
     fetch_cover_candidates, rank_cover_candidates, render_square_cover, score_cover_candidate,
-    CoverCandidate, CoverFitMode, CoverRecipe,
+    score_covers_with_vision, vision_check_cover_sticker, CoverCandidate, CoverFitMode,
+    CoverRecipe,
 };
 pub use error::{ProdioError, Result};
 pub use export::{

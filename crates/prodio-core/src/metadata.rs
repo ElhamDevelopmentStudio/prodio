@@ -11,6 +11,10 @@ use crate::{Metadata, ProdioError, Result};
 
 pub trait HttpTransport: Send + Sync {
     fn get_json(&self, url: &str) -> Result<Value>;
+    fn get_json_with_headers(&self, url: &str, headers: &HashMap<String, String>) -> Result<Value> {
+        let _ = headers;
+        self.get_json(url)
+    }
     fn post_json(
         &self,
         url: &str,
@@ -39,6 +43,24 @@ impl HttpTransport for ReqwestHttpTransport {
         let resp = self
             .client
             .get(url)
+            .send()
+            .map_err(|e| ProdioError::InvalidProject(format!("HTTP GET failed: {e}")))?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(ProdioError::InvalidProject(format!(
+                "HTTP GET {url} returned status {status}"
+            )));
+        }
+        resp.json::<Value>()
+            .map_err(|e| ProdioError::InvalidProject(format!("Invalid JSON response: {e}")))
+    }
+
+    fn get_json_with_headers(&self, url: &str, headers: &HashMap<String, String>) -> Result<Value> {
+        let mut req = self.client.get(url);
+        for (k, v) in headers {
+            req = req.header(k, v);
+        }
+        let resp = req
             .send()
             .map_err(|e| ProdioError::InvalidProject(format!("HTTP GET failed: {e}")))?;
         let status = resp.status();

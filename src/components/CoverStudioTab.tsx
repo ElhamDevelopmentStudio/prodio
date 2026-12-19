@@ -1,13 +1,24 @@
 import { useState } from "react";
 import { Image as ImageIcon, MagnifyingGlass, Star } from "@phosphor-icons/react";
-import { ipc, type Book, type CoverCandidate, type CoverRecipe } from "../lib/ipc";
+import {
+  ipc,
+  type ActiveLlmInput,
+  type Book,
+  type CoverCandidate,
+  type CoverRecipe,
+} from "../lib/ipc";
 
 export interface CoverStudioTabProps {
   book: Book;
+  activeProvider?: ActiveLlmInput | null;
   onNotify: (msg: string) => void;
 }
 
-export function CoverStudioTab({ book, onNotify }: CoverStudioTabProps) {
+export function CoverStudioTab({
+  book,
+  activeProvider,
+  onNotify,
+}: CoverStudioTabProps) {
   const [query, setQuery] = useState(
     book.metadata.asin || book.metadata.title || book.title
   );
@@ -28,7 +39,10 @@ export function CoverStudioTab({ book, onNotify }: CoverStudioTabProps) {
     setLoading(true);
     setError(null);
     try {
-      const results = await ipc.findCoverCandidates(query.trim());
+      const results = await ipc.findCoverCandidates(
+        query.trim(),
+        activeProvider
+      );
       setCandidates(results);
       if (results.length > 0) {
         setSelectedUrl(results[0].url);

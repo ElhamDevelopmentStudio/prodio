@@ -11,6 +11,7 @@ import {
 } from "@phosphor-icons/react";
 import {
   ipc,
+  type ActiveLlmInput,
   type Book,
   type MarketingAsset,
   type MetadataProfile,
@@ -43,6 +44,7 @@ const INSPECTOR_TABS: Array<{
 
 export interface BookInspectorProps {
   book: Book;
+  activeProvider?: ActiveLlmInput | null;
   marketingAssets: MarketingAsset[];
   metadataProfiles: MetadataProfile[];
   onBack: () => void;
@@ -61,6 +63,7 @@ export interface BookInspectorProps {
 
 export function BookInspector({
   book,
+  activeProvider,
   marketingAssets,
   metadataProfiles,
   onBack,
@@ -392,6 +395,7 @@ export function BookInspector({
           aiSlot={
             <AiResearchPanel
               book={book}
+              activeProvider={activeProvider}
               onUpdateBook={onUpdateBook}
               onNotify={onNotify}
             />
@@ -399,7 +403,13 @@ export function BookInspector({
         />
       )}
 
-      {tab === "cover" && <CoverStudioTab book={book} onNotify={onNotify} />}
+      {tab === "cover" && (
+        <CoverStudioTab
+          book={book}
+          activeProvider={activeProvider}
+          onNotify={onNotify}
+        />
+      )}
 
       {tab === "export" && (
         <AudioExportTab

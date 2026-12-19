@@ -299,6 +299,20 @@ export interface BlurbRewrite {
   tagline: string;
 }
 
+export type SearchProviderKind =
+  | "builtInBookApis"
+  | "tavily"
+  | "braveSearch"
+  | "serper";
+
+export interface ActiveLlmInput {
+  providerId: string;
+  presetName: string;
+  baseUrl: string;
+  modelName: string;
+  searchProvider: SearchProviderKind;
+}
+
 export interface WatchDaemonStatus {
   active: boolean;
   watchedRules: number;
@@ -685,7 +699,10 @@ export const ipc = {
     return invoke<number>("clean_slate_file", { path });
   },
 
-  async findCoverCandidates(query: string): Promise<CoverCandidate[]> {
+  async findCoverCandidates(
+    query: string,
+    activeProvider?: ActiveLlmInput | null
+  ): Promise<CoverCandidate[]> {
     if (!isTauriRuntime()) {
       return [
         {
@@ -702,7 +719,10 @@ export const ipc = {
         },
       ];
     }
-    return invoke<CoverCandidate[]>("find_cover_candidates", { query });
+    return invoke<CoverCandidate[]>("find_cover_candidates", {
+      query,
+      activeProvider: activeProvider ?? null,
+    });
   },
 
   async enqueueExportJob(
@@ -722,7 +742,10 @@ export const ipc = {
     return invoke<WatchRunRecord[]>("run_watch_rule_once", { rule });
   },
 
-  async researchBook(book: Book): Promise<ResearchProposal> {
+  async researchBook(
+    book: Book,
+    activeProvider?: ActiveLlmInput | null
+  ): Promise<ResearchProposal> {
     if (!isTauriRuntime()) {
       const proposed: Metadata = {
         ...book.metadata,
@@ -761,7 +784,10 @@ export const ipc = {
         proposedMetadata: proposed,
       };
     }
-    return invoke<ResearchProposal>("research_book_cmd", { book });
+    return invoke<ResearchProposal>("research_book_cmd", {
+      book,
+      activeProvider: activeProvider ?? null,
+    });
   },
 
   async applyResearchDiff(
@@ -789,13 +815,19 @@ export const ipc = {
     });
   },
 
-  async rewriteBlurb(rawBlurb: string): Promise<BlurbRewrite> {
+  async rewriteBlurb(
+    rawBlurb: string,
+    activeProvider?: ActiveLlmInput | null
+  ): Promise<BlurbRewrite> {
     if (!isTauriRuntime()) {
       const cleaned = rawBlurb.replace(/Exclusive on Audible!/g, "").trim();
       const first = cleaned.split(".")[0]?.trim() || cleaned;
       return { blurb: cleaned, tagline: first ? `${first}.` : "" };
     }
-    return invoke<BlurbRewrite>("rewrite_blurb_cmd", { rawBlurb });
+    return invoke<BlurbRewrite>("rewrite_blurb_cmd", {
+      rawBlurb,
+      activeProvider: activeProvider ?? null,
+    });
   },
 
   async syncWatchDaemon(rules: WatchRule[]): Promise<WatchDaemonStatus> {

@@ -6,17 +6,18 @@ use prodio_core::{
     apply_metadata_profile, apply_selected_diff, assemble_volume, auto_split_chapters,
     clean_slate_strip_tags, exclude_broken, export_multi, export_multi_with_progress,
     extract_book_clues, extract_waveform_peaks, fetch_cover_candidates, fetch_metadata_candidates,
-    generate_intro_script, normalize_genres, plan_export, process_inbox_once, render_square_cover,
-    research_book, resolve_ffmpeg_details, rewrite_blurb_house_style, scan_paths,
-    test_llm_connection, BatchQueue, BlurbRewrite, Book, Chapter, ConnectionTestReport,
-    CoverCandidate, CoverRecipe, ExportPlan, ExportProgress, ExportRequest, FfmpegResolution,
-    IngestReport, IntroOutroBinding, JobState, JobStatus, LlmProviderConfig, Metadata,
-    MetadataCandidate, MetadataProfile, MultiExportReport, MultiExportRequest, OsKeyringStore,
-    Project, ReqwestHttpTransport, ResearchProposal, SearchProviderKind, SecretStore,
-    SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle, WatchDaemon, WatchDaemonStatus,
-    WatchRule, WatchRunRecord, WaveformPeaks, WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
+    generate_intro_script, llm_rewrite_blurb, normalize_genres, plan_export, process_inbox_once,
+    render_square_cover, research_book_with_provider, resolve_ffmpeg_details,
+    rewrite_blurb_house_style, scan_paths, score_covers_with_vision, test_llm_connection,
+    BatchQueue, BlurbRewrite, Book, Chapter, ConnectionTestReport, CoverCandidate, CoverRecipe,
+    ExportPlan, ExportProgress, ExportRequest, FfmpegResolution, IngestReport, IntroOutroBinding,
+    JobState, JobStatus, LlmProviderConfig, Metadata, MetadataCandidate, MetadataProfile,
+    MultiExportReport, MultiExportRequest, OsKeyringStore, Project, ReqwestHttpTransport,
+    ResearchProposal, SearchProviderKind, SecretStore, SilenceSplitConfig, VolumeAssembly,
+    VolumeChapterStyle, WatchDaemon, WatchDaemonStatus, WatchRule, WatchRunRecord, WaveformPeaks,
+    WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
 #[derive(Debug, Clone, Serialize)]
@@ -357,11 +358,58 @@ fn sync_watch_daemon(
     Ok(status)
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveLlmInput {
+    pub provider_id: String,
+    pub preset_name: String,
+    pub base_url: String,
+    pub model_name: String,
+    pub search_provider: SearchProviderKind,
+}
+
+impl ActiveLlmInput {
+    fn to_config(&self) -> LlmProviderConfig {
+        LlmProviderConfig {
+            preset_name: self.preset_name.clone(),
+            base_url: self.base_url.clone(),
+            model_name: self.model_name.clone(),
+            search_provider: self.search_provider,
+            max_concurrent_requests: 2,
+        }
+    }
+
+    fn load_api_key(&self) -> Option<String> {
+        let key = format!("llm_provider:{}", self.provider_id);
+        OsKeyringStore.get_secret(&key).unwrap_or(None)
+    }
+
+    fn load_search_key(&self) -> Option<String> {
+        let key = format!("search_provider:{}", self.provider_id);
+        OsKeyringStore.get_secret(&key).unwrap_or(None)
+    }
+}
+
 #[tauri::command]
-async fn find_cover_candidates(query: String) -> Result<Vec<CoverCandidate>, ApiError> {
+async fn find_cover_candidates(
+    query: String,
+    active_provider: Option<ActiveLlmInput>,
+) -> Result<Vec<CoverCandidate>, ApiError> {
     let results = tokio::task::spawn_blocking(move || -> Result<Vec<CoverCandidate>, ApiError> {
         let transport = ReqwestHttpTransport::new()?;
-        Ok(fetch_cover_candidates(&transport, &query))
+        let base = fetch_cover_candidates(&transport, &query);
+        if let Some(provider) = active_provider {
+            let cfg = provider.to_config();
+            let api_key = provider.load_api_key();
+            Ok(score_covers_with_vision(
+                base,
+                &transport,
+                &cfg,
+                api_key.as_deref(),
+            ))
+        } else {
+            Ok(base)
+        }
     })
     .await
     .map_err(|e| ApiError {
@@ -387,11 +435,29 @@ async fn fetch_book_metadata(query: String) -> Result<Vec<MetadataCandidate>, Ap
 }
 
 #[tauri::command]
-async fn research_book_cmd(book: Book) -> Result<ResearchProposal, ApiError> {
+async fn research_book_cmd(
+    book: Book,
+    active_provider: Option<ActiveLlmInput>,
+) -> Result<ResearchProposal, ApiError> {
     let proposal = tokio::task::spawn_blocking(move || -> Result<ResearchProposal, ApiError> {
         let transport = ReqwestHttpTransport::new()?;
         let clues = extract_book_clues(&book, None);
-        Ok(research_book(&clues, &transport))
+        if let Some(provider) = active_provider {
+            let cfg = provider.to_config();
+            let api_key = provider.load_api_key();
+            let search_key = provider.load_search_key();
+            Ok(research_book_with_provider(
+                &clues,
+                &transport,
+                Some(&cfg),
+                api_key.as_deref(),
+                search_key.as_deref(),
+            ))
+        } else {
+            Ok(research_book_with_provider(
+                &clues, &transport, None, None, None,
+            ))
+        }
     })
     .await
     .map_err(|e| ApiError {
@@ -411,8 +477,33 @@ fn apply_research_diff_cmd(
 }
 
 #[tauri::command]
-fn rewrite_blurb_cmd(raw_blurb: String) -> BlurbRewrite {
-    rewrite_blurb_house_style(&raw_blurb, &["Exclusive on Audible!", "Audible Original"])
+async fn rewrite_blurb_cmd(
+    raw_blurb: String,
+    active_provider: Option<ActiveLlmInput>,
+) -> Result<BlurbRewrite, ApiError> {
+    let rewritten = tokio::task::spawn_blocking(move || -> Result<BlurbRewrite, ApiError> {
+        let terms = ["Exclusive on Audible!", "Audible Original"];
+        if let Some(provider) = active_provider {
+            let transport = ReqwestHttpTransport::new()?;
+            let cfg = provider.to_config();
+            let api_key = provider.load_api_key();
+            Ok(llm_rewrite_blurb(
+                &transport,
+                &cfg,
+                api_key.as_deref(),
+                &raw_blurb,
+                &terms,
+            ))
+        } else {
+            Ok(rewrite_blurb_house_style(&raw_blurb, &terms))
+        }
+    })
+    .await
+    .map_err(|e| ApiError {
+        code: "JOIN_ERROR".to_string(),
+        message: e.to_string(),
+    })??;
+    Ok(rewritten)
 }
 
 #[tauri::command]

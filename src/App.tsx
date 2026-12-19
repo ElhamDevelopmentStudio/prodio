@@ -35,6 +35,7 @@ import {
 import {
   ipc,
   isTauriRuntime,
+  type ActiveLlmInput,
   type Book,
   type IngestReport,
   type MarketingAsset,
@@ -791,9 +792,23 @@ export function App() {
                   ? project.books.find((b) => b.id === activeBookId) ?? null
                   : null;
               if (activeBook) {
+                const chosenProvider =
+                  settings.providers.find(
+                    (p) => p.id === settings.activeProviderId
+                  ) ?? null;
+                const activeProvider: ActiveLlmInput | null = chosenProvider
+                  ? {
+                      providerId: chosenProvider.id,
+                      presetName: chosenProvider.presetName,
+                      baseUrl: chosenProvider.baseUrl,
+                      modelName: chosenProvider.modelName,
+                      searchProvider: settings.searchProvider,
+                    }
+                  : null;
                 return (
                   <BookInspector
                     book={activeBook}
+                    activeProvider={activeProvider}
                     marketingAssets={marketingAssets}
                     metadataProfiles={templates.map((t) => ({
                       id: t.id,

@@ -105,3 +105,129 @@ fn flags_abridged_edition_runtime_mismatch_as_conflict_found() {
     assert!(proposal.confidence <= 0.45);
     assert!(proposal.runtime_delta_pct.unwrap_or(0.0) > 50.0);
 }
+
+struct MockSearchAndLlmHttp {
+    fail_llm: bool,
+}
+
+impl HttpTransport for MockSearchAndLlmHttp {
+    fn get_json(&self, url: &str) -> prodio_core::Result<Value> {
+        if url.contains("api.search.brave.com") {
+            return Ok(json!({
+                "web": {
+                    "results": [
+                        {
+                            "title": "Dune Audiobook — Brave",
+                            "url": "https://brave.example/dune",
+                            "description": "Frank Herbert's epic sci-fi audiobook."
+                        }
+                    ]
+                }
+            }));
+        }
+        Err(prodio_core::ProdioError::InvalidProject("not found".into()))
+    }
+
+    fn post_json(
+        &self,
+        url: &str,
+        _headers: &HashMap<String, String>,
+        _body: &Value,
+    ) -> prodio_core::Result<Value> {
+        if url.contains("api.tavily.com") {
+            return Ok(json!({
+                "results": [
+                    {
+                        "title": "Dune — Tavily",
+                        "url": "https://tavily.example/dune",
+                        "content": "Unabridged audiobook narrated by Scott Brick."
+                    }
+                ]
+            }));
+        }
+        if url.contains("google.serper.dev") {
+            return Ok(json!({
+                "organic": [
+                    {
+                        "title": "Dune — Serper",
+                        "link": "https://serper.example/dune",
+                        "snippet": "Published by Macmillan Audio in 1965."
+                    }
+                ]
+            }));
+        }
+        if url.contains("/chat/completions") {
+            if self.fail_llm {
+                return Err(prodio_core::ProdioError::InvalidProject("offline".into()));
+            }
+            return Ok(json!({
+                "choices": [{
+                    "message": {
+                        "content": "{\"blurb\":\"A sweeping desert epic of power and destiny.\",\"tagline\":\"He who controls the spice controls the universe.\"}"
+                    }
+                }]
+            }));
+        }
+        Err(prodio_core::ProdioError::InvalidProject(
+            "unexpected".into(),
+        ))
+    }
+}
+
+#[test]
+fn search_web_snippets_parses_tavily_brave_and_serper() {
+    let http = MockSearchAndLlmHttp { fail_llm: false };
+    let tavily = prodio_core::search_web_snippets(
+        &http,
+        prodio_core::SearchProviderKind::Tavily,
+        Some("tvly-key"),
+        "Dune",
+    );
+    assert_eq!(tavily.len(), 1);
+    assert_eq!(tavily[0].url, "https://tavily.example/dune");
+
+    let brave = prodio_core::search_web_snippets(
+        &http,
+        prodio_core::SearchProviderKind::BraveSearch,
+        Some("brave-key"),
+        "Dune",
+    );
+    assert_eq!(brave.len(), 1);
+    assert_eq!(brave[0].url, "https://brave.example/dune");
+
+    let serper = prodio_core::search_web_snippets(
+        &http,
+        prodio_core::SearchProviderKind::Serper,
+        Some("serper-key"),
+        "Dune",
+    );
+    assert_eq!(serper.len(), 1);
+    assert_eq!(serper[0].url, "https://serper.example/dune");
+}
+
+#[test]
+fn llm_rewrite_blurb_parses_json_and_falls_back_gracefully_when_offline() {
+    let cfg = prodio_core::LlmProviderConfig::default();
+
+    let live = prodio_core::llm_rewrite_blurb(
+        &MockSearchAndLlmHttp { fail_llm: false },
+        &cfg,
+        Some("sk-test"),
+        "Exclusive on Audible! Raw messy blurb.",
+        &["Exclusive on Audible!"],
+    );
+    assert_eq!(live.blurb, "A sweeping desert epic of power and destiny.");
+    assert_eq!(
+        live.tagline,
+        "He who controls the spice controls the universe."
+    );
+
+    let fallback = prodio_core::llm_rewrite_blurb(
+        &MockSearchAndLlmHttp { fail_llm: true },
+        &cfg,
+        Some("sk-test"),
+        "Exclusive on Audible! Raw messy blurb.",
+        &["Exclusive on Audible!"],
+    );
+    assert_eq!(fallback.blurb, "Raw messy blurb.");
+}

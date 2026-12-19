@@ -90,3 +90,80 @@ fn cover_finder_upgrades_itunes_artwork_and_ranks_square_first() {
     assert!(candidates[0].url.contains("1400x1400bb.jpg"));
     assert_eq!(candidates[0].source, "iTunes / Apple Books");
 }
+
+struct MockVisionHttp {
+    non_vision: bool,
+}
+
+impl HttpTransport for MockVisionHttp {
+    fn get_json(&self, _url: &str) -> prodio_core::Result<Value> {
+        Err(prodio_core::ProdioError::InvalidProject("unused".into()))
+    }
+
+    fn post_json(
+        &self,
+        _url: &str,
+        _headers: &HashMap<String, String>,
+        body: &Value,
+    ) -> prodio_core::Result<Value> {
+        if self.non_vision {
+            return Err(prodio_core::ProdioError::InvalidProject(
+                "HTTP 400: image_url not supported".into(),
+            ));
+        }
+        let serialized = body.to_string();
+        let has_sticker = serialized.contains("audible-ribbon");
+        Ok(json!({
+            "choices": [{
+                "message": {
+                    "content": format!("{{\"hasSticker\": {has_sticker}}}")
+                }
+            }]
+        }))
+    }
+}
+
+#[test]
+fn vision_cover_check_penalizes_stickers_and_degrades_gracefully_for_non_vision() {
+    let cfg = prodio_core::LlmProviderConfig::default();
+    let initial = vec![
+        CoverCandidate {
+            url: "https://example.com/audible-ribbon.jpg".into(),
+            source: "Audnexus".into(),
+            width: 2400,
+            height: 2400,
+            has_retail_sticker: None,
+            score: 0.0,
+            reasons: vec![],
+        },
+        CoverCandidate {
+            url: "https://example.com/clean-cover.jpg".into(),
+            source: "iTunes".into(),
+            width: 2400,
+            height: 2400,
+            has_retail_sticker: None,
+            score: 0.0,
+            reasons: vec![],
+        },
+    ];
+
+    let ranked = prodio_core::score_covers_with_vision(
+        initial.clone(),
+        &MockVisionHttp { non_vision: false },
+        &cfg,
+        Some("sk-vision"),
+    );
+    assert_eq!(ranked[0].url, "https://example.com/clean-cover.jpg");
+    assert_eq!(ranked[0].has_retail_sticker, Some(false));
+    assert_eq!(ranked[1].has_retail_sticker, Some(true));
+    assert!(ranked[0].score > ranked[1].score);
+
+    // Non-vision models must degrade gracefully without error or false sticker flags
+    let degraded = prodio_core::score_covers_with_vision(
+        initial,
+        &MockVisionHttp { non_vision: true },
+        &cfg,
+        Some("sk-text-only"),
+    );
+    assert!(degraded.iter().all(|c| c.has_retail_sticker.is_none()));
+}

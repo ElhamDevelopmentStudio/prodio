@@ -1,10 +1,12 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 
 use crate::{
-    fetch_metadata_candidates, Book, HttpTransport, Metadata, MetadataCandidate, SpeechTranscriber,
+    fetch_metadata_candidates, Book, HttpTransport, LlmProviderConfig, Metadata, MetadataCandidate,
+    SearchProviderKind, SpeechTranscriber,
 };
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -309,4 +311,382 @@ pub fn apply_selected_diff(
         out.blurb = p.blurb.clone();
     }
     out
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WebSearchSnippet {
+    pub title: String,
+    pub url: String,
+    pub snippet: String,
+}
+
+fn url_encode_query(query: &str) -> String {
+    query.split_whitespace().collect::<Vec<_>>().join("+")
+}
+
+/// Queries Tavily, Brave Search, or Serper behind `HttpTransport`.
+/// Returns an empty list gracefully when key is absent or network fails.
+pub fn search_web_snippets(
+    transport: &dyn HttpTransport,
+    provider: SearchProviderKind,
+    api_key: Option<&str>,
+    query: &str,
+) -> Vec<WebSearchSnippet> {
+    let key = match api_key.map(str::trim).filter(|k| !k.is_empty()) {
+        Some(k) => k,
+        None => return Vec::new(),
+    };
+    let mut out = Vec::new();
+    match provider {
+        SearchProviderKind::BuiltInBookApis => {}
+        SearchProviderKind::Tavily => {
+            let body = json!({
+                "api_key": key,
+                "query": query,
+                "max_results": 5,
+            });
+            let headers = HashMap::new();
+            if let Ok(json) = transport.post_json("https://api.tavily.com/search", &headers, &body)
+            {
+                if let Some(results) = json.get("results").and_then(Value::as_array) {
+                    for item in results {
+                        let url = item
+                            .get("url")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string();
+                        if url.is_empty() {
+                            continue;
+                        }
+                        out.push(WebSearchSnippet {
+                            title: item
+                                .get("title")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                            url,
+                            snippet: item
+                                .get("content")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                        });
+                    }
+                }
+            }
+        }
+        SearchProviderKind::BraveSearch => {
+            let encoded = url_encode_query(query);
+            let url = format!("https://api.search.brave.com/res/v1/web/search?q={encoded}&count=5");
+            let mut headers = HashMap::new();
+            headers.insert("X-Subscription-Token".to_string(), key.to_string());
+            headers.insert("Accept".to_string(), "application/json".to_string());
+            if let Ok(json) = transport.get_json_with_headers(&url, &headers) {
+                if let Some(results) = json
+                    .get("web")
+                    .and_then(|w| w.get("results"))
+                    .and_then(Value::as_array)
+                {
+                    for item in results {
+                        let link = item
+                            .get("url")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string();
+                        if link.is_empty() {
+                            continue;
+                        }
+                        out.push(WebSearchSnippet {
+                            title: item
+                                .get("title")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                            url: link,
+                            snippet: item
+                                .get("description")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                        });
+                    }
+                }
+            }
+        }
+        SearchProviderKind::Serper => {
+            let mut headers = HashMap::new();
+            headers.insert("X-API-KEY".to_string(), key.to_string());
+            let body = json!({
+                "q": query,
+                "num": 5,
+            });
+            if let Ok(json) =
+                transport.post_json("https://google.serper.dev/search", &headers, &body)
+            {
+                if let Some(results) = json.get("organic").and_then(Value::as_array) {
+                    for item in results {
+                        let link = item
+                            .get("link")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string();
+                        if link.is_empty() {
+                            continue;
+                        }
+                        out.push(WebSearchSnippet {
+                            title: item
+                                .get("title")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                            url: link,
+                            snippet: item
+                                .get("snippet")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn strip_json_fences(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix("```json") {
+        rest.trim().strip_suffix("```").unwrap_or(rest).trim()
+    } else if let Some(rest) = trimmed.strip_prefix("```") {
+        rest.trim().strip_suffix("```").unwrap_or(rest).trim()
+    } else {
+        trimmed
+    }
+}
+
+/// Runs book research combining built-in book APIs, optional live web search snippets
+/// (Tavily / Brave / Serper), and optional OpenAI-compatible LLM metadata synthesis.
+/// Gracefully degrades to the deterministic baseline if offline or unconfigured.
+pub fn research_book_with_provider(
+    clues: &BookClues,
+    transport: &dyn HttpTransport,
+    provider: Option<&LlmProviderConfig>,
+    llm_api_key: Option<&str>,
+    search_api_key: Option<&str>,
+) -> ResearchProposal {
+    let mut proposal = research_book(clues, transport);
+    let Some(cfg) = provider else {
+        return proposal;
+    };
+
+    let query = clues
+        .existing_metadata
+        .title
+        .clone()
+        .unwrap_or_else(|| clues.folder_name.clone());
+
+    let snippets = if cfg.search_provider != SearchProviderKind::BuiltInBookApis {
+        let found = search_web_snippets(
+            transport,
+            cfg.search_provider,
+            search_api_key.or(llm_api_key),
+            &format!("{query} audiobook"),
+        );
+        for s in &found {
+            if !proposal.source_links.contains(&s.url) {
+                proposal.source_links.push(s.url.clone());
+            }
+        }
+        found
+    } else {
+        Vec::new()
+    };
+
+    let is_local = cfg.base_url.contains("localhost") || cfg.base_url.contains("127.0.0.1");
+    if llm_api_key
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+        .is_none()
+        && !is_local
+    {
+        return proposal;
+    }
+
+    let endpoint = format!("{}/chat/completions", cfg.base_url.trim_end_matches('/'));
+    let mut headers = HashMap::new();
+    if let Some(key) = llm_api_key.map(str::trim).filter(|k| !k.is_empty()) {
+        headers.insert("Authorization".to_string(), format!("Bearer {key}"));
+    }
+
+    let snippet_text: String = snippets
+        .iter()
+        .take(4)
+        .map(|s| format!("- {} ({}): {}", s.title, s.url, s.snippet))
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let prompt = format!(
+        "Return ONLY valid JSON with optional string fields: title, author, narrator, series, seriesIndex, publisher, blurb, and optional integer field year.\nFolder/Title clue: {}\nExisting metadata: {}\nWeb snippets:\n{}",
+        query,
+        serde_json::to_string(&proposal.proposed_metadata).unwrap_or_default(),
+        snippet_text
+    );
+
+    let body = json!({
+        "model": cfg.model_name,
+        "temperature": 0.1,
+        "response_format": { "type": "json_object" },
+        "messages": [
+            { "role": "system", "content": "You are an audiobook metadata researcher. Output strict JSON only." },
+            { "role": "user", "content": prompt }
+        ]
+    });
+
+    let Ok(resp) = transport.post_json(&endpoint, &headers, &body) else {
+        return proposal;
+    };
+    let Some(content) = resp
+        .get("choices")
+        .and_then(Value::as_array)
+        .and_then(|arr| arr.first())
+        .and_then(|c| c.get("message"))
+        .and_then(|m| m.get("content"))
+        .and_then(Value::as_str)
+    else {
+        return proposal;
+    };
+
+    let Ok(parsed) = serde_json::from_str::<Value>(strip_json_fences(content)) else {
+        return proposal;
+    };
+
+    let mut updated = proposal.proposed_metadata.clone();
+    let str_field = |k: &str| {
+        parsed
+            .get(k)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+    };
+    if updated.title.is_none() {
+        updated.title = str_field("title");
+    }
+    if updated.author.is_none() {
+        updated.author = str_field("author");
+    }
+    if updated.narrator.is_none() {
+        updated.narrator = str_field("narrator");
+    }
+    if updated.series.is_none() {
+        updated.series = str_field("series");
+    }
+    if updated.series_index.is_none() {
+        updated.series_index = str_field("seriesIndex");
+    }
+    if updated.publisher.is_none() {
+        updated.publisher = str_field("publisher");
+    }
+    if updated.blurb.is_none() {
+        updated.blurb = str_field("blurb");
+    }
+    if updated.year.is_none() {
+        updated.year = parsed
+            .get("year")
+            .and_then(Value::as_u64)
+            .and_then(|y| u16::try_from(y).ok());
+    }
+
+    let default_select = proposal.triage != ResearchTriageStatus::ConflictFound;
+    let mut fields = Vec::new();
+    let cur = &clues.existing_metadata;
+    push_diff(
+        &mut fields,
+        "title",
+        cur.title.clone(),
+        updated.title.clone(),
+        default_select,
+    );
+    push_diff(
+        &mut fields,
+        "subtitle",
+        cur.subtitle.clone(),
+        updated.subtitle.clone(),
+        default_select,
+    );
+    push_diff(
+        &mut fields,
+        "author",
+        cur.author.clone(),
+        updated.author.clone(),
+        default_select,
+    );
+    push_diff(
+        &mut fields,
+        "narrator",
+        cur.narrator.clone(),
+        updated.narrator.clone(),
+        default_select,
+    );
+    push_diff(
+        &mut fields,
+        "series",
+        cur.series.clone(),
+        updated.series.clone(),
+        default_select,
+    );
+    push_diff(
+        &mut fields,
+        "seriesIndex",
+        cur.series_index.clone(),
+        updated.series_index.clone(),
+        default_select,
+    );
+    push_diff(
+        &mut fields,
+        "year",
+        cur.year.map(|y| y.to_string()),
+        updated.year.map(|y| y.to_string()),
+        default_select,
+    );
+    push_diff(
+        &mut fields,
+        "publisher",
+        cur.publisher.clone(),
+        updated.publisher.clone(),
+        default_select,
+    );
+    push_diff(
+        &mut fields,
+        "isbn",
+        cur.isbn.clone(),
+        updated.isbn.clone(),
+        default_select,
+    );
+    push_diff(
+        &mut fields,
+        "asin",
+        cur.asin.clone(),
+        updated.asin.clone(),
+        default_select,
+    );
+    push_diff(
+        &mut fields,
+        "blurb",
+        cur.blurb.clone(),
+        updated.blurb.clone(),
+        default_select,
+    );
+
+    proposal.proposed_metadata = updated;
+    proposal.fields = fields;
+    if !proposal.fields.is_empty() && proposal.confidence < 0.75 {
+        proposal.confidence = 0.82;
+        if proposal.triage == ResearchTriageStatus::LowConfidence {
+            proposal.triage = ResearchTriageStatus::ReadyToReview;
+        }
+    }
+    proposal
 }

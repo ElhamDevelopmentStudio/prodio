@@ -1,12 +1,15 @@
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use tokio::sync::Semaphore;
 
+use crate::ai_research::strip_json_fences;
 use crate::{
     extract_book_clues, extract_spoken_chapter_title, research_book, Book, Chapter, HttpTransport,
-    Metadata, ResearchProposal, SpeechTranscriber,
+    LlmProviderConfig, Metadata, ResearchProposal, SpeechTranscriber,
 };
 
 pub fn smart_name_chapters(
@@ -59,6 +62,61 @@ pub fn rewrite_blurb_house_style(raw_blurb: &str, competitor_terms: &[&str]) -> 
         .unwrap_or_default();
 
     BlurbRewrite { blurb, tagline }
+}
+
+/// Calls the active OpenAI-compatible LLM provider to rewrite a publisher blurb into
+/// punchy 2-3 sentence house style + 1-sentence tagline. Falls back deterministically
+/// to `rewrite_blurb_house_style` when offline, unconfigured, or on invalid JSON.
+pub fn llm_rewrite_blurb(
+    transport: &dyn HttpTransport,
+    config: &LlmProviderConfig,
+    api_key: Option<&str>,
+    raw_blurb: &str,
+    competitor_terms: &[&str],
+) -> BlurbRewrite {
+    let fallback = || rewrite_blurb_house_style(raw_blurb, competitor_terms);
+    let is_local = config.base_url.contains("localhost") || config.base_url.contains("127.0.0.1");
+    if api_key.map(str::trim).filter(|k| !k.is_empty()).is_none() && !is_local {
+        return fallback();
+    }
+
+    let endpoint = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
+    let mut headers = HashMap::new();
+    if let Some(key) = api_key.map(str::trim).filter(|k| !k.is_empty()) {
+        headers.insert("Authorization".to_string(), format!("Bearer {key}"));
+    }
+
+    let body = json!({
+        "model": config.model_name,
+        "temperature": 0.3,
+        "response_format": { "type": "json_object" },
+        "messages": [
+            {
+                "role": "system",
+                "content": "Rewrite audiobook blurbs into crisp house style (2-3 punchy sentences, no retailer/competitor mentions) and a 1-sentence tagline. Respond ONLY with JSON: {\"blurb\":\"...\",\"tagline\":\"...\"}."
+            },
+            { "role": "user", "content": raw_blurb }
+        ]
+    });
+
+    let Ok(resp) = transport.post_json(&endpoint, &headers, &body) else {
+        return fallback();
+    };
+    let Some(content) = resp
+        .get("choices")
+        .and_then(Value::as_array)
+        .and_then(|arr| arr.first())
+        .and_then(|c| c.get("message"))
+        .and_then(|m| m.get("content"))
+        .and_then(Value::as_str)
+    else {
+        return fallback();
+    };
+
+    match serde_json::from_str::<BlurbRewrite>(strip_json_fences(content)) {
+        Ok(rewritten) if !rewritten.blurb.trim().is_empty() => rewritten,
+        _ => fallback(),
+    }
 }
 
 pub fn normalize_genres(raw_genres: &[String], controlled_vocab: &[String]) -> Vec<String> {

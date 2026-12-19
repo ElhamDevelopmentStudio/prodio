@@ -4,9 +4,9 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `search_web_snippets` supports Tavily, Brave Search, and Serper behind `HttpTransport` (using OS Keychain search API key when configured)
-- [ ] `llm_rewrite_blurb` and `vision_check_cover_sticker` call the active OpenAI-compatible provider (reading its API key from `OsKeyringStore` in `src-tauri`) with structured JSON parsing and graceful deterministic fallback
-- [ ] `CoverStudioTab` and `AiResearchPanel` pass the active provider config from Settings into live Tauri commands so Vision cover scoring and LLM blurb rewriting run live
-- [ ] Seam tests verify Tavily/Brave/Serper response parsing, LLM blurb JSON parsing, Vision sticker penalty, and graceful fallback when offline or non-Vision
+- [x] `search_web_snippets` supports Tavily, Brave Search, and Serper behind `HttpTransport` (using OS Keychain search API key when configured)
+- [x] `llm_rewrite_blurb` and `vision_check_cover_sticker` call the active OpenAI-compatible provider (reading its API key from `OsKeyringStore` in `src-tauri`) with structured JSON parsing and graceful deterministic fallback
+- [x] `CoverStudioTab` and `AiResearchPanel` pass the active provider config from Settings into live Tauri commands so Vision cover scoring and LLM blurb rewriting run live
+- [x] Seam tests verify Tavily/Brave/Serper response parsing, LLM blurb JSON parsing, Vision sticker penalty, and graceful fallback when offline or non-Vision

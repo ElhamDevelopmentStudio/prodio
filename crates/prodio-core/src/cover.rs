@@ -1,12 +1,13 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
-use crate::{fetch_metadata_candidates, HttpTransport, ProdioError, Result};
+use crate::ai_research::strip_json_fences;
+use crate::{fetch_metadata_candidates, HttpTransport, LlmProviderConfig, ProdioError, Result};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -237,4 +238,75 @@ pub fn fetch_cover_candidates(
     }
 
     rank_cover_candidates(raw)
+}
+
+/// Calls an OpenAI-compatible Vision model to detect promotional retail stickers or
+/// watermarks on a candidate cover URL. Returns `None` gracefully when the model does
+/// not support Vision, is offline, or returns invalid JSON.
+pub fn vision_check_cover_sticker(
+    transport: &dyn HttpTransport,
+    config: &LlmProviderConfig,
+    api_key: Option<&str>,
+    image_url: &str,
+) -> Option<bool> {
+    let is_local = config.base_url.contains("localhost") || config.base_url.contains("127.0.0.1");
+    if api_key.map(str::trim).filter(|k| !k.is_empty()).is_none() && !is_local {
+        return None;
+    }
+
+    let endpoint = format!("{}/chat/completions", config.base_url.trim_end_matches('/'));
+    let mut headers = HashMap::new();
+    if let Some(key) = api_key.map(str::trim).filter(|k| !k.is_empty()) {
+        headers.insert("Authorization".to_string(), format!("Bearer {key}"));
+    }
+
+    let body = json!({
+        "model": config.model_name,
+        "max_tokens": 60,
+        "temperature": 0.0,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": "Does this audiobook cover have promotional retail stickers, \"Only from Audible\" ribbons, price badges, or watermarks? Reply ONLY with JSON: {\"hasSticker\": true} or {\"hasSticker\": false}."
+                    },
+                    {
+                        "type": "image_url",
+                        "image_url": { "url": image_url }
+                    }
+                ]
+            }
+        ]
+    });
+
+    let resp = transport.post_json(&endpoint, &headers, &body).ok()?;
+    let content = resp
+        .get("choices")
+        .and_then(Value::as_array)
+        .and_then(|arr| arr.first())
+        .and_then(|c| c.get("message"))
+        .and_then(|m| m.get("content"))
+        .and_then(Value::as_str)?;
+
+    let parsed: Value = serde_json::from_str(strip_json_fences(content)).ok()?;
+    parsed.get("hasSticker").and_then(Value::as_bool)
+}
+
+/// Runs Vision sticker checks on the top candidate covers and re-ranks the gallery.
+pub fn score_covers_with_vision(
+    mut candidates: Vec<CoverCandidate>,
+    transport: &dyn HttpTransport,
+    config: &LlmProviderConfig,
+    api_key: Option<&str>,
+) -> Vec<CoverCandidate> {
+    for candidate in candidates.iter_mut().take(4) {
+        if let Some(has_sticker) =
+            vision_check_cover_sticker(transport, config, api_key, &candidate.url)
+        {
+            candidate.has_retail_sticker = Some(has_sticker);
+        }
+    }
+    rank_cover_candidates(candidates)
 }

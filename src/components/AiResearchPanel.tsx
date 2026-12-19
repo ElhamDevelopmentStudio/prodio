@@ -1,15 +1,22 @@
 import { useState } from "react";
 import { Check, MagicWand, Microphone, Sparkle } from "@phosphor-icons/react";
-import { ipc, type Book, type ResearchProposal } from "../lib/ipc";
+import {
+  ipc,
+  type ActiveLlmInput,
+  type Book,
+  type ResearchProposal,
+} from "../lib/ipc";
 
 export interface AiResearchPanelProps {
   book: Book;
+  activeProvider?: ActiveLlmInput | null;
   onUpdateBook: (updated: Book, action: string, detail: string) => void;
   onNotify: (msg: string) => void;
 }
 
 export function AiResearchPanel({
   book,
+  activeProvider,
   onUpdateBook,
   onNotify,
 }: AiResearchPanelProps) {
@@ -23,7 +30,7 @@ export function AiResearchPanel({
     setLoading(true);
     setError(null);
     try {
-      const res = await ipc.researchBook(book);
+      const res = await ipc.researchBook(book, activeProvider);
       setProposal(res);
       setSelectedFields(res.fields.filter((f) => f.selected).map((f) => f.field));
     } catch (err) {
@@ -57,7 +64,7 @@ export function AiResearchPanel({
 
   async function handleRewriteBlurb() {
     const raw = book.metadata.blurb || book.title;
-    const rewritten = await ipc.rewriteBlurb(raw);
+    const rewritten = await ipc.rewriteBlurb(raw, activeProvider);
     onUpdateBook(
       { ...book, metadata: { ...book.metadata, blurb: rewritten.blurb } },
       "Rewrote Blurb (House Style)",
