@@ -13,9 +13,11 @@ import {
   ipc,
   type Book,
   type MarketingAsset,
+  type MetadataProfile,
   type VolumeChapterStyle,
 } from "../lib/ipc";
 import { ChapterTimeline } from "./ChapterTimeline";
+import { MetadataTab } from "./MetadataTab";
 
 export type InspectorTab =
   | "tracks"
@@ -39,18 +41,29 @@ const INSPECTOR_TABS: Array<{
 export interface BookInspectorProps {
   book: Book;
   marketingAssets: MarketingAsset[];
+  metadataProfiles: MetadataProfile[];
   onBack: () => void;
   onUpdateBook: (updated: Book, action: string, detail: string) => void;
   onEnqueueExport: (bookTitle: string) => void;
+  onRequestConfirm: (opts: {
+    title: string;
+    description: string;
+    confirmLabel: string;
+    tone?: "default" | "danger";
+    rollbackHint?: string;
+    onConfirm: () => void;
+  }) => void;
   onNotify: (msg: string) => void;
 }
 
 export function BookInspector({
   book,
   marketingAssets,
+  metadataProfiles,
   onBack,
   onUpdateBook,
   onEnqueueExport,
+  onRequestConfirm,
   onNotify,
 }: BookInspectorProps) {
   const [tab, setTab] = useState<InspectorTab>("tracks");
@@ -367,13 +380,13 @@ export function BookInspector({
       )}
 
       {tab === "metadata" && (
-        <div className="card" data-testid="inspector-tab-metadata">
-          <strong style={{ fontSize: 14 }}>Metadata & AI Research</strong>
-          <p className="muted" style={{ marginTop: 6 }}>
-            Title: {book.metadata.title || book.title} · Author:{" "}
-            {book.metadata.author || "Unassigned"}
-          </p>
-        </div>
+        <MetadataTab
+          book={book}
+          profiles={metadataProfiles}
+          onUpdateBook={onUpdateBook}
+          onRequestConfirm={onRequestConfirm}
+          onNotify={onNotify}
+        />
       )}
 
       {tab === "cover" && (

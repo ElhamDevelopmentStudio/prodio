@@ -668,9 +668,25 @@ export function App() {
                   <BookInspector
                     book={activeBook}
                     marketingAssets={marketingAssets}
+                    metadataProfiles={templates.map((t) => ({
+                      id: t.id,
+                      name: t.name,
+                      publisher: t.publisher,
+                      defaultGenres: [],
+                      titleTemplate: t.titleTemplate,
+                    }))}
                     onBack={() => setActiveBookId(null)}
                     onUpdateBook={handleUpdateBook}
                     onEnqueueExport={(title) => void handleEnqueueBook(title)}
+                    onRequestConfirm={(opts) =>
+                      setConfirmState({
+                        ...opts,
+                        onConfirm: () => {
+                          setConfirmState(null);
+                          opts.onConfirm();
+                        },
+                      })
+                    }
                     onNotify={notify}
                   />
                 );

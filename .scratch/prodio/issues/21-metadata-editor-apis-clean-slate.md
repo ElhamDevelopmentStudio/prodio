@@ -4,9 +4,9 @@
 
 **Blocked by:** 16: Book Inspector Shell & Native `.abproj` Open / Save Dialogs, 17: Live HTTP Transport (`reqwest`) & Real Keychain-Backed Connection Tester
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `fetch_book_metadata` Tauri command queries Audnexus, Open Library, and Google Books via `ReqwestHttpTransport`
-- [ ] Inspector `Metadata & AI` tab renders a clean structured metadata editor (Title, Subtitle, Author, Narrator, Series, Series #, Year, Publisher, ISBN, ASIN, Genres, Blurb)
-- [ ] Users can search public APIs, apply any saved Metadata Template, or run confirmation-gated `Clean Slate` tag stripping via `clean_slate_file`
-- [ ] Seam tests verify metadata editing, template token expansion, API result application, and Clean Slate confirmation
+- [x] `fetch_book_metadata` Tauri command queries Audnexus, Open Library, and Google Books via `ReqwestHttpTransport`
+- [x] Inspector `Metadata & AI` tab renders a clean structured metadata editor (Title, Subtitle, Author, Narrator, Series, Series #, Year, Publisher, ISBN, ASIN, Genres, Blurb)
+- [x] Users can search public APIs, apply any saved Metadata Template, or run confirmation-gated `Clean Slate` tag stripping via `clean_slate_file`
+- [x] Seam tests verify metadata editing, template token expansion, API result application, and Clean Slate confirmation

@@ -3,12 +3,13 @@ use std::sync::Arc;
 
 use prodio_core::{
     apply_metadata_profile, assemble_volume, auto_split_chapters, clean_slate_strip_tags,
-    exclude_broken, export_multi, extract_waveform_peaks, plan_export, render_square_cover,
-    scan_paths, test_llm_connection, BatchQueue, Book, Chapter, ConnectionTestReport, CoverRecipe,
-    ExportPlan, ExportRequest, IngestReport, IntroOutroBinding, JobStatus, LlmProviderConfig,
-    Metadata, MetadataProfile, MultiExportReport, MultiExportRequest, OsKeyringStore, Project,
-    ReqwestHttpTransport, SearchProviderKind, SecretStore, SilenceSplitConfig, VolumeAssembly,
-    VolumeChapterStyle, WaveformPeaks, WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
+    exclude_broken, export_multi, extract_waveform_peaks, fetch_metadata_candidates, plan_export,
+    render_square_cover, scan_paths, test_llm_connection, BatchQueue, Book, Chapter,
+    ConnectionTestReport, CoverRecipe, ExportPlan, ExportRequest, IngestReport, IntroOutroBinding,
+    JobStatus, LlmProviderConfig, Metadata, MetadataCandidate, MetadataProfile, MultiExportReport,
+    MultiExportRequest, OsKeyringStore, Project, ReqwestHttpTransport, SearchProviderKind,
+    SecretStore, SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle, WaveformPeaks,
+    WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -212,6 +213,21 @@ fn delete_provider_api_key(provider_id: String) -> Result<(), ApiError> {
 }
 
 #[tauri::command]
+async fn fetch_book_metadata(query: String) -> Result<Vec<MetadataCandidate>, ApiError> {
+    let results =
+        tokio::task::spawn_blocking(move || -> Result<Vec<MetadataCandidate>, ApiError> {
+            let transport = ReqwestHttpTransport::new()?;
+            Ok(fetch_metadata_candidates(&transport, &query))
+        })
+        .await
+        .map_err(|e| ApiError {
+            code: "JOIN_ERROR".to_string(),
+            message: e.to_string(),
+        })??;
+    Ok(results)
+}
+
+#[tauri::command]
 async fn test_provider_connection(
     provider_id: String,
     preset_name: String,
@@ -272,6 +288,7 @@ pub fn run() {
             save_provider_api_key,
             has_provider_api_key,
             delete_provider_api_key,
+            fetch_book_metadata,
             test_provider_connection,
         ])
         .run(tauri::generate_context!())

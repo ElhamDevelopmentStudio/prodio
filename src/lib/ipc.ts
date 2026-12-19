@@ -177,6 +177,25 @@ export interface SilenceSplitConfig {
   minChapterMs: number;
 }
 
+export interface MetadataProfile {
+  id: string;
+  name: string;
+  publisher?: string | null;
+  copyright?: string | null;
+  encodedBy?: string | null;
+  platformUrl?: string | null;
+  defaultGenres: string[];
+  titleTemplate?: string | null;
+}
+
+export interface MetadataCandidate {
+  source: "audnexus" | "openLibrary" | "googleBooks" | "hardcover";
+  sourceUrl: string;
+  metadata: Metadata;
+  coverUrl?: string | null;
+  runtimeSecs?: number | null;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -498,5 +517,54 @@ export const ipc = {
       config,
       useWhisper,
     });
+  },
+
+  async fetchBookMetadata(query: string): Promise<MetadataCandidate[]> {
+    if (!isTauriRuntime()) {
+      return [
+        {
+          source: "openLibrary",
+          sourceUrl: `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}`,
+          metadata: {
+            title: query,
+            author: "Frank Herbert",
+            year: 1965,
+            publisher: "Chilton Books",
+            genres: ["Science Fiction"],
+            blurb: "Set on the desert planet Arrakis.",
+          },
+        },
+      ];
+    }
+    return invoke<MetadataCandidate[]>("fetch_book_metadata", { query });
+  },
+
+  async applyMetadataTemplate(
+    metadata: Metadata,
+    profile: MetadataProfile
+  ): Promise<Metadata> {
+    if (!isTauriRuntime()) {
+      let title = metadata.title ?? "";
+      if (profile.titleTemplate) {
+        title = profile.titleTemplate
+          .replace("{Title}", metadata.title ?? "")
+          .replace("{Series}", metadata.series ?? "")
+          .replace("{SeriesIndex}", metadata.seriesIndex ?? "")
+          .trim();
+      }
+      return {
+        ...metadata,
+        title: title || metadata.title,
+        publisher: profile.publisher || metadata.publisher,
+      };
+    }
+    return invoke<Metadata>("apply_metadata_template", { metadata, profile });
+  },
+
+  async cleanSlateFile(path: string): Promise<number> {
+    if (!isTauriRuntime()) {
+      return 1;
+    }
+    return invoke<number>("clean_slate_file", { path });
   },
 };
