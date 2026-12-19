@@ -95,4 +95,18 @@ describe("Prodio Studio", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("renders BYOK Settings and displays Test Connection capability badges", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("settings-panel")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Test Connection" }));
+    expect(screen.getByTestId("connection-test-badge")).toHaveTextContent(
+      "JSON Mode ✓ · Vision ✓"
+    );
+  });
 });

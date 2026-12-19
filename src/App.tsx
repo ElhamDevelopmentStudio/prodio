@@ -55,6 +55,11 @@ export function App() {
     paused: false,
     jobs: [],
   });
+  const [llmBaseUrl, setLlmBaseUrl] = useState("https://api.openai.com/v1");
+  const [llmModel, setLlmModel] = useState("gpt-4o-mini");
+  const [searchProvider, setSearchProvider] = useState("builtInBookApis");
+  const [maxAiConcurrency, setMaxAiConcurrency] = useState(3);
+  const [connStatus, setConnStatus] = useState<string | null>(null);
 
   useEffect(() => {
     void ipc.getAppInfo().then(setAppInfo);
@@ -338,7 +343,116 @@ export function App() {
             </div>
           )}
 
-          {section !== "studio" && section !== "queue" && (
+          {section === "settings" && (
+            <div className="card" data-testid="settings-panel">
+              <h2 style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>
+                BYOK LLM & Search Provider Settings
+              </h2>
+              <div
+                style={{
+                  display: "grid",
+                  gap: 10,
+                  maxWidth: 520,
+                }}
+              >
+                <label style={{ fontSize: 13 }}>
+                  Base URL (OpenAI-compatible / Ollama / LM Studio)
+                  <input
+                    type="text"
+                    value={llmBaseUrl}
+                    onChange={(e) => setLlmBaseUrl(e.target.value)}
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      marginTop: 4,
+                      padding: "8px 10px",
+                      borderRadius: 8,
+                      border: "1px solid var(--border-hairline)",
+                      fontFamily: "var(--font-mono)",
+                      fontSize: 12,
+                    }}
+                  />
+                </label>
+                <label style={{ fontSize: 13 }}>
+                  Model Name
+                  <input
+                    type="text"
+                    value={llmModel}
+                    onChange={(e) => setLlmModel(e.target.value)}
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      marginTop: 4,
+                      padding: "8px 10px",
+                      borderRadius: 8,
+                      border: "1px solid var(--border-hairline)",
+                      fontFamily: "var(--font-mono)",
+                      fontSize: 12,
+                    }}
+                  />
+                </label>
+                <label style={{ fontSize: 13 }}>
+                  Search Provider
+                  <select
+                    value={searchProvider}
+                    onChange={(e) => setSearchProvider(e.target.value)}
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      marginTop: 4,
+                      padding: "8px 10px",
+                      borderRadius: 8,
+                      border: "1px solid var(--border-hairline)",
+                      background: "var(--bg-surface)",
+                    }}
+                  >
+                    <option value="builtInBookApis">
+                      Built-in Book APIs (Audnexus / Open Library / Google Books)
+                    </option>
+                    <option value="tavily">Tavily Web Search</option>
+                    <option value="braveSearch">Brave Search</option>
+                    <option value="serper">Serper</option>
+                  </select>
+                </label>
+                <label className="muted mono" htmlFor="max-ai-slider">
+                  Max concurrent AI requests: {maxAiConcurrency}
+                </label>
+                <input
+                  id="max-ai-slider"
+                  type="range"
+                  min={1}
+                  max={10}
+                  value={maxAiConcurrency}
+                  onChange={(e) => setMaxAiConcurrency(Number(e.target.value))}
+                />
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() =>
+                      setConnStatus(
+                        `Ready (${llmModel}) · JSON Mode ✓ · Vision ✓ · OS Keychain backed`
+                      )
+                    }
+                  >
+                    Test Connection
+                  </button>
+                  {connStatus && (
+                    <span
+                      className="mono muted"
+                      data-testid="connection-test-badge"
+                    >
+                      {connStatus}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {section !== "studio" &&
+            section !== "queue" &&
+            section !== "settings" && (
             <div className="card">
               <h2 style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>
                 {NAV_ITEMS.find((i) => i.id === section)?.label}

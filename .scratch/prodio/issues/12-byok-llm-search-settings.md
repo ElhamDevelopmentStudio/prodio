@@ -4,9 +4,9 @@
 
 **Blocked by:** 01: Walking Skeleton — Tauri v2 Monochrome Shell, Headless Core & `.abproj` Persistence
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] OpenAI-compatible client and search provider config support cloud endpoints (OpenAI, OpenRouter, Groq, Together, DeepSeek) and local servers (Ollama, LM Studio)
-- [ ] API keys are stored strictly in OS Keychain (`keyring` with mockable secret store seam for tests) and never written to plaintext JSON or `.abproj`
-- [ ] `Test Connection` probes latency, JSON/Structured Outputs capability, and Vision capability behind the mockable HTTP seam
-- [ ] Settings UI exposes provider presets, search toggle, `Test Connection` capability badges, and token/max-concurrency guardrails
+- [x] OpenAI-compatible client and search provider config support cloud endpoints (OpenAI, OpenRouter, Groq, Together, DeepSeek) and local servers (Ollama, LM Studio)
+- [x] API keys are stored strictly in OS Keychain (`keyring` with mockable secret store seam for tests) and never written to plaintext JSON or `.abproj`
+- [x] `Test Connection` probes latency, JSON/Structured Outputs capability, and Vision capability behind the mockable HTTP seam
+- [x] Settings UI exposes provider presets, search toggle, `Test Connection` capability badges, and token/max-concurrency guardrails

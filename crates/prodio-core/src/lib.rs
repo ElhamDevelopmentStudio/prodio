@@ -1,3 +1,4 @@
+pub mod ai_settings;
 pub mod audio_dsp;
 pub mod cover;
 pub mod error;
@@ -11,6 +12,10 @@ pub mod splitter;
 pub mod timeline;
 pub mod watch;
 
+pub use ai_settings::{
+    estimate_batch_tokens, test_llm_connection, ConnectionTestReport, InMemorySecretStore,
+    LlmProviderConfig, OsKeyringStore, SearchProviderKind, SecretStore,
+};
 pub use audio_dsp::{build_audio_filtergraph, AcxChannelTarget};
 pub use cover::{render_square_cover, CoverFitMode, CoverRecipe};
 pub use error::{ProdioError, Result};
