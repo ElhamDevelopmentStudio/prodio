@@ -4,9 +4,9 @@
 
 **Blocked by:** 16: Book Inspector Shell & Native `.abproj` Open / Save Dialogs
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Inspector `Tracks & Volumes` tab renders track ordering controls, per-book Intro/Outro toggles with silence gap & crossfade inputs, and Box-Set chapter style selector (`Shifted Linear` vs `Hierarchical Part`)
-- [ ] `Intros & Templates` screen lets users add real audio intros/outros via Finder picker and persists them alongside metadata templates
-- [ ] Volume assembly invokes `assemble_volume_cmd` and updates chapter previews cleanly with History rollback
-- [ ] Unit & UI seam tests verify track reorder, intro/outro binding, and volume chapter assembly
+- [x] Inspector `Tracks & Volumes` tab renders track ordering controls, per-book Intro/Outro toggles with silence gap & crossfade inputs, and Box-Set chapter style selector (`Shifted Linear` vs `Hierarchical Part`)
+- [x] `Intros & Templates` screen lets users add real audio intros/outros via Finder picker and persists them alongside metadata templates
+- [x] Volume assembly invokes `assemble_volume_cmd` and updates chapter previews cleanly with History rollback
+- [x] Unit & UI seam tests verify track reorder, intro/outro binding, and volume chapter assembly

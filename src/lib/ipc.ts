@@ -139,6 +139,32 @@ export interface ConnectionTestReport {
   error?: string | null;
 }
 
+export type MarketingAssetKind = "intro" | "outro" | "stinger" | "sponsorRead";
+
+export interface MarketingAsset {
+  id: string;
+  name: string;
+  kind: MarketingAssetKind;
+  path: string;
+  durationMs: number;
+}
+
+export interface IntroOutroBinding {
+  intro?: MarketingAsset | null;
+  outro?: MarketingAsset | null;
+  silenceGapMs: number;
+  crossfadeMs: number;
+}
+
+export type VolumeChapterStyle = "shiftedLinear" | "hierarchicalPart";
+
+export interface VolumeAssembly {
+  title: string;
+  sourcePaths: string[];
+  chapters: Chapter[];
+  totalDurationMs: number;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -372,6 +398,65 @@ export const ipc = {
       presetName: params.presetName,
       baseUrl: params.baseUrl,
       modelName: params.modelName,
+    });
+  },
+
+  async assembleVolume(params: {
+    title: string;
+    books: Book[];
+    style: VolumeChapterStyle;
+    binding: IntroOutroBinding;
+  }): Promise<VolumeAssembly> {
+    if (!isTauriRuntime()) {
+      const chapters: Chapter[] = [];
+      let cursor = 0;
+      if (params.binding.intro) {
+        chapters.push({
+          id: crypto.randomUUID(),
+          title: params.binding.intro.name,
+          startMs: 0,
+          endMs: params.binding.intro.durationMs,
+        });
+        cursor = params.binding.intro.durationMs + params.binding.silenceGapMs;
+      }
+      let chNum = 1;
+      params.books.forEach((b, bIdx) => {
+        b.chapters.forEach((c) => {
+          const dur = Math.max(c.endMs - c.startMs, 100);
+          chapters.push({
+            id: crypto.randomUUID(),
+            title:
+              params.style === "shiftedLinear"
+                ? `Chapter ${chNum++}`
+                : `Part ${bIdx + 1}: ${b.title} -> ${c.title}`,
+            startMs: cursor,
+            endMs: cursor + dur,
+          });
+          cursor += dur;
+        });
+      });
+      if (params.binding.outro) {
+        cursor += params.binding.silenceGapMs;
+        chapters.push({
+          id: crypto.randomUUID(),
+          title: params.binding.outro.name,
+          startMs: cursor,
+          endMs: cursor + params.binding.outro.durationMs,
+        });
+        cursor += params.binding.outro.durationMs;
+      }
+      return {
+        title: params.title,
+        sourcePaths: params.books.flatMap((b) => b.sources.map((s) => s.path)),
+        chapters,
+        totalDurationMs: cursor,
+      };
+    }
+    return invoke<VolumeAssembly>("assemble_volume_cmd", {
+      title: params.title,
+      books: params.books,
+      style: params.style,
+      binding: params.binding,
     });
   },
 };

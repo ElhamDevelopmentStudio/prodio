@@ -37,6 +37,8 @@ import {
   isTauriRuntime,
   type Book,
   type IngestReport,
+  type MarketingAsset,
+  type MarketingAssetKind,
   type Project,
   type QueueSnapshot,
   type ScannedBook,
@@ -67,6 +69,17 @@ interface ConfirmState {
 }
 
 const SETTINGS_STORAGE_KEY = "prodio.settings.v1";
+const ASSETS_STORAGE_KEY = "prodio.marketing_assets.v1";
+
+function loadSavedAssets(): MarketingAsset[] {
+  try {
+    const raw = window.localStorage.getItem(ASSETS_STORAGE_KEY);
+    if (!raw) return [];
+    return JSON.parse(raw) as MarketingAsset[];
+  } catch {
+    return [];
+  }
+}
 
 function loadSavedSettings(): SettingsState {
   try {
@@ -113,6 +126,8 @@ export function App() {
       titleTemplate: "{Series} - Book {SeriesIndex}: {Title}",
     },
   ]);
+  const [marketingAssets, setMarketingAssets] =
+    useState<MarketingAsset[]>(loadSavedAssets);
   const [watchRules, setWatchRules] = useState<WatchRuleItem[]>([]);
 
   // Queue state
@@ -378,6 +393,42 @@ export function App() {
     }
   }
 
+  function updateMarketingAssets(
+    next: MarketingAsset[],
+    action: string,
+    detail: string
+  ) {
+    const prior = marketingAssets;
+    setMarketingAssets(next);
+    try {
+      window.localStorage.setItem(ASSETS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+    recordHistory("templates", action, detail, prior);
+  }
+
+  async function handleAddMarketingAsset(kind: MarketingAssetKind) {
+    const picked = await ipc.pickFiles();
+    const chosenPath = picked?.[0] ?? `/assets/${kind}-${marketingAssets.length + 1}.mp3`;
+    const fileName =
+      chosenPath.split("/").pop()?.replace(/\.[^.]+$/, "") ||
+      `Platform ${kind}`;
+    const created: MarketingAsset = {
+      id: `asset-${crypto.randomUUID()}`,
+      name: fileName,
+      kind,
+      path: chosenPath,
+      durationMs: 4000,
+    };
+    updateMarketingAssets(
+      [...marketingAssets, created],
+      "Added Intro/Outro Asset",
+      `Added ${kind} "${created.name}"`
+    );
+    notify(`Added ${kind} "${created.name}".`);
+  }
+
   function handleUpdateBook(updated: Book, action: string, detail: string) {
     if (!project) return;
     const prior = project;
@@ -616,9 +667,11 @@ export function App() {
                 return (
                   <BookInspector
                     book={activeBook}
+                    marketingAssets={marketingAssets}
                     onBack={() => setActiveBookId(null)}
                     onUpdateBook={handleUpdateBook}
                     onEnqueueExport={(title) => void handleEnqueueBook(title)}
+                    onNotify={notify}
                   />
                 );
               }
@@ -879,31 +932,92 @@ export function App() {
                     intro/outro bindings.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => {
-                    const prior = templates;
-                    const created: TemplateItem = {
-                      id: `tmpl-${crypto.randomUUID()}`,
-                      name: `Profile ${templates.length + 1}`,
-                      publisher: "Prodio Press",
-                      titleTemplate: "{Series} - Book {SeriesIndex}: {Title}",
-                    };
-                    setTemplates([...templates, created]);
-                    recordHistory(
-                      "templates",
-                      "Created Metadata Profile",
-                      `Added "${created.name}"`,
-                      prior
-                    );
-                    notify(`Created profile "${created.name}".`);
-                  }}
-                >
-                  <Plus size={15} />
-                  New Profile
-                </button>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void handleAddMarketingAsset("intro")}
+                  >
+                    <Plus size={15} />
+                    Add Intro Audio
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void handleAddMarketingAsset("outro")}
+                  >
+                    <Plus size={15} />
+                    Add Outro Audio
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      const prior = templates;
+                      const created: TemplateItem = {
+                        id: `tmpl-${crypto.randomUUID()}`,
+                        name: `Profile ${templates.length + 1}`,
+                        publisher: "Prodio Press",
+                        titleTemplate: "{Series} - Book {SeriesIndex}: {Title}",
+                      };
+                      setTemplates([...templates, created]);
+                      recordHistory(
+                        "templates",
+                        "Created Metadata Profile",
+                        `Added "${created.name}"`,
+                        prior
+                      );
+                      notify(`Created profile "${created.name}".`);
+                    }}
+                  >
+                    <Plus size={15} />
+                    New Profile
+                  </button>
+                </div>
               </div>
+
+              {marketingAssets.length > 0 && (
+                <div className="list-surface" data-testid="marketing-assets-list">
+                  {marketingAssets.map((asset) => (
+                    <div key={asset.id} className="list-row">
+                      <div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <strong style={{ fontSize: 13 }}>{asset.name}</strong>
+                          <span className="pill mono">{asset.kind}</span>
+                        </div>
+                        <p className="mono muted" style={{ fontSize: 11 }}>
+                          {asset.path}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        aria-label={`Delete asset ${asset.name}`}
+                        onClick={() =>
+                          setConfirmState({
+                            title: `Delete "${asset.name}"?`,
+                            description: "Remove this audio asset from your global library.",
+                            confirmLabel: "Delete Asset",
+                            tone: "danger",
+                            rollbackHint: "You can restore it from Intros & Templates History.",
+                            onConfirm: () => {
+                              setConfirmState(null);
+                              updateMarketingAssets(
+                                marketingAssets.filter((a) => a.id !== asset.id),
+                                "Deleted Intro/Outro Asset",
+                                `Removed "${asset.name}"`
+                              );
+                              notify(`Deleted "${asset.name}".`);
+                            },
+                          })
+                        }
+                      >
+                        <Trash size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div
                 style={{
