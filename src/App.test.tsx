@@ -8,7 +8,7 @@ describe("Prodio Studio", () => {
     window.localStorage.clear();
   });
 
-  it("renders all 5 primary navigation destinations without internal version noise", async () => {
+  it("renders all 5 primary navigation destinations with clean empty sidebar bottom", async () => {
     render(<App />);
 
     expect(screen.getByRole("button", { name: "Studio" })).toBeInTheDocument();
@@ -25,6 +25,7 @@ describe("Prodio Studio", () => {
       screen.getByRole("button", { name: "Choose Folder" })
     ).toBeInTheDocument();
     expect(screen.queryByText(/abproj v1/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("OpenAI Default")).not.toBeInTheDocument();
   });
 
   it("creates a new non-destructive project from the top bar", async () => {
@@ -77,11 +78,9 @@ describe("Prodio Studio", () => {
       expect(screen.getByTestId("preflight-drawer")).toBeInTheDocument();
     });
 
-    // Clicking Exclude Broken opens the confirmation modal
     fireEvent.click(screen.getByRole("button", { name: "Exclude Broken" }));
     expect(screen.getByTestId("confirm-modal")).toBeInTheDocument();
 
-    // Confirming executes the exclusion
     const confirmBtns = screen.getAllByRole("button", {
       name: "Exclude Broken",
     });
@@ -91,7 +90,6 @@ describe("Prodio Studio", () => {
       expect(screen.queryByTestId("preflight-drawer")).not.toBeInTheDocument();
     });
 
-    // Open Studio History and verify rollback option is recorded
     fireEvent.click(screen.getByRole("button", { name: /History/i }));
     expect(screen.getByTestId("history-drawer")).toHaveTextContent(
       "Excluded Broken Files"
@@ -100,7 +98,12 @@ describe("Prodio Studio", () => {
     scanSpy.mockRestore();
   });
 
-  it("supports multiple named LLM providers with strictly one active provider", async () => {
+  it("supports multiple named LLM providers in a single column, OS Keychain save/remove, and strictly one active provider", async () => {
+    const saveKeySpy = vi.spyOn(ipc, "saveProviderApiKey").mockResolvedValue();
+    const deleteKeySpy = vi
+      .spyOn(ipc, "deleteProviderApiKey")
+      .mockResolvedValue();
+
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
 
@@ -108,34 +111,55 @@ describe("Prodio Studio", () => {
       expect(screen.getByTestId("settings-panel")).toBeInTheDocument();
     });
 
-    // Add a second named provider
+    // Open Add Provider modal
     fireEvent.click(screen.getByRole("button", { name: "Add Provider" }));
-    const addForm = within(screen.getByTestId("add-provider-form"));
-    fireEvent.change(addForm.getByLabelText("Provider Name"), {
-      target: { value: "Local Ollama" },
+    const modal = within(screen.getByTestId("provider-modal"));
+    fireEvent.change(modal.getByLabelText("Provider Name"), {
+      target: { value: "Work OpenRouter" },
     });
-    fireEvent.change(addForm.getByLabelText("Base URL"), {
-      target: { value: "http://localhost:11434/v1" },
+    fireEvent.change(modal.getByLabelText("Base URL"), {
+      target: { value: "https://openrouter.ai/api/v1" },
     });
-    fireEvent.change(addForm.getByLabelText("Model Name"), {
-      target: { value: "qwen2.5:14b" },
+    fireEvent.change(modal.getByLabelText("Model Name"), {
+      target: { value: "anthropic/claude-3.5-sonnet" },
     });
-    fireEvent.click(addForm.getByRole("button", { name: "Save Provider" }));
+    fireEvent.change(modal.getByLabelText("API Key (OS Keychain)"), {
+      target: { value: "sk-or-secret-key" },
+    });
+    fireEvent.click(modal.getByRole("button", { name: "Save Provider" }));
 
-    // Only 1 Active badge exists
+    await waitFor(() => {
+      expect(saveKeySpy).toHaveBeenCalledWith(
+        expect.any(String),
+        "sk-or-secret-key"
+      );
+      expect(screen.getByText("Work OpenRouter")).toBeInTheDocument();
+    });
+
+    // Strictly one Active badge exists
     expect(screen.getAllByTestId("active-provider-badge")).toHaveLength(1);
 
-    // Switch active provider to Local Ollama
+    // Switch active provider to Work OpenRouter
     fireEvent.click(screen.getByRole("button", { name: "Set Active" }));
     expect(screen.getAllByTestId("active-provider-badge")).toHaveLength(1);
 
-    // Test Connection shows capability badges
-    fireEvent.click(screen.getByRole("button", { name: "Test Connection" }));
+    // Open Edit modal for Work OpenRouter and remove its stored Keychain key
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit Work OpenRouter" })
+    );
+    const editModal = within(screen.getByTestId("provider-modal"));
+    fireEvent.click(
+      editModal.getByRole("button", { name: "Remove Stored Key" })
+    );
+    expect(screen.getByTestId("confirm-modal")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Key" }));
+
     await waitFor(() => {
-      expect(screen.getByTestId("connection-test-badge")).toHaveTextContent(
-        "JSON Mode Supported"
-      );
+      expect(deleteKeySpy).toHaveBeenCalled();
     });
+
+    saveKeySpy.mockRestore();
+    deleteKeySpy.mockRestore();
   });
 
   it("renders Queue controls with pause/resume", async () => {

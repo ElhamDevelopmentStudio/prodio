@@ -393,9 +393,6 @@ export function App() {
     ? [...ingestReport.issues, ...ingestReport.books.flatMap((b) => b.issues)]
     : [];
 
-  const activeProvider =
-    settings.providers.find((p) => p.id === settings.activeProviderId) ?? null;
-
   const currentHistory = history[section] ?? [];
 
   return (
@@ -410,60 +407,23 @@ export function App() {
           <span className="brand-title">PRODIO</span>
         </div>
 
-        <div>
-          <div className="nav-group-label">Workspace</div>
-          <nav className="nav-list">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="nav-item"
-                  aria-current={section === item.id ? "page" : undefined}
-                  onClick={() => setSection(item.id)}
-                >
-                  <Icon size={17} weight={section === item.id ? "fill" : "regular"} />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="sidebar-footer">
-          <button
-            type="button"
-            className="active-ai-chip"
-            onClick={() => setSection("settings")}
-            title="Switch active AI provider in Settings"
-          >
-            <span className={`status-dot ${activeProvider ? "online" : ""}`} />
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div
-                style={{
-                  fontWeight: 600,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
+        <nav className="nav-list">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="nav-item"
+                aria-current={section === item.id ? "page" : undefined}
+                onClick={() => setSection(item.id)}
               >
-                {activeProvider ? activeProvider.name : "No AI Provider"}
-              </div>
-              <div
-                className="mono muted"
-                style={{
-                  fontSize: 11,
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {activeProvider ? activeProvider.modelName : "Configure in Settings"}
-              </div>
-            </div>
-          </button>
-        </div>
+                <Icon size={17} weight={section === item.id ? "fill" : "regular"} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </aside>
 
       <main className="main-pane">
@@ -505,6 +465,7 @@ export function App() {
         </header>
 
         <section className="content">
+          <div className="page-container">
           {section === "studio" && (
             <>
               {studioError && (
@@ -1133,6 +1094,7 @@ export function App() {
               onNotify={notify}
             />
           )}
+          </div>
         </section>
       </main>
 

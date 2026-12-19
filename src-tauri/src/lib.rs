@@ -6,8 +6,8 @@ use prodio_core::{
     exclude_broken, export_multi, extract_waveform_peaks, plan_export, render_square_cover,
     scan_paths, BatchQueue, Book, Chapter, CoverRecipe, ExportPlan, ExportRequest, IngestReport,
     IntroOutroBinding, JobStatus, Metadata, MetadataProfile, MultiExportReport, MultiExportRequest,
-    Project, SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle, WaveformPeaks,
-    ABPROJ_SCHEMA_VERSION,
+    OsKeyringStore, Project, SecretStore, SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle,
+    WaveformPeaks, ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -171,6 +171,27 @@ fn auto_split_file(path: String, config: SilenceSplitConfig) -> Result<Vec<Chapt
     Ok(chapters)
 }
 
+#[tauri::command]
+fn save_provider_api_key(provider_id: String, api_key: String) -> Result<(), ApiError> {
+    let key = format!("llm_provider:{provider_id}");
+    OsKeyringStore.set_secret(&key, &api_key)?;
+    Ok(())
+}
+
+#[tauri::command]
+fn has_provider_api_key(provider_id: String) -> Result<bool, ApiError> {
+    let key = format!("llm_provider:{provider_id}");
+    let exists = OsKeyringStore.get_secret(&key)?.is_some();
+    Ok(exists)
+}
+
+#[tauri::command]
+fn delete_provider_api_key(provider_id: String) -> Result<(), ApiError> {
+    let key = format!("llm_provider:{provider_id}");
+    OsKeyringStore.delete_secret(&key)?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let default_threads = std::thread::available_parallelism()
@@ -201,6 +222,9 @@ pub fn run() {
             assemble_volume_cmd,
             get_waveform_peaks,
             auto_split_file,
+            save_provider_api_key,
+            has_provider_api_key,
+            delete_provider_api_key,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Prodio desktop application");

@@ -273,4 +273,25 @@ export const ipc = {
     }
     return invoke<boolean>("cancel_job", { jobId });
   },
+
+  async saveProviderApiKey(providerId: string, apiKey: string): Promise<void> {
+    if (!isTauriRuntime()) {
+      return;
+    }
+    return invoke<void>("save_provider_api_key", { providerId, apiKey });
+  },
+
+  async hasProviderApiKey(providerId: string): Promise<boolean> {
+    if (!isTauriRuntime()) {
+      return false;
+    }
+    return invoke<boolean>("has_provider_api_key", { providerId });
+  },
+
+  async deleteProviderApiKey(providerId: string): Promise<void> {
+    if (!isTauriRuntime()) {
+      return;
+    }
+    return invoke<void>("delete_provider_api_key", { providerId });
+  },
 };
