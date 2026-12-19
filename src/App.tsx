@@ -70,6 +70,17 @@ interface ConfirmState {
 
 const SETTINGS_STORAGE_KEY = "prodio.settings.v1";
 const ASSETS_STORAGE_KEY = "prodio.marketing_assets.v1";
+const WATCH_STORAGE_KEY = "prodio.watch_rules.v1";
+
+function loadSavedWatchRules(): WatchRuleItem[] {
+  try {
+    const raw = window.localStorage.getItem(WATCH_STORAGE_KEY);
+    if (!raw) return [];
+    return JSON.parse(raw) as WatchRuleItem[];
+  } catch {
+    return [];
+  }
+}
 
 function loadSavedAssets(): MarketingAsset[] {
   try {
@@ -128,7 +139,8 @@ export function App() {
   ]);
   const [marketingAssets, setMarketingAssets] =
     useState<MarketingAsset[]>(loadSavedAssets);
-  const [watchRules, setWatchRules] = useState<WatchRuleItem[]>([]);
+  const [watchRules, setWatchRules] =
+    useState<WatchRuleItem[]>(loadSavedWatchRules);
 
   // Queue state
   const [queue, setQueue] = useState<QueueSnapshot>({
@@ -390,6 +402,65 @@ export function App() {
       setStudioError(
         err instanceof Error ? err.message : "Could not save .abproj file."
       );
+    }
+  }
+
+  function updateWatchRules(
+    next: WatchRuleItem[],
+    action: string,
+    detail: string
+  ) {
+    const prior = watchRules;
+    setWatchRules(next);
+    try {
+      window.localStorage.setItem(WATCH_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+    recordHistory("watch", action, detail, prior);
+  }
+
+  async function handleRunWatchNow(rule: WatchRuleItem) {
+    try {
+      const runs = await ipc.runWatchRuleOnce({
+        id: rule.id,
+        name: rule.name,
+        inboxDir: rule.inbox,
+        outboxDir: rule.outbox,
+        enabled: true,
+        settleDelayMs: 0,
+        metadataProfile: null,
+        exportProfile: {
+          name: "Watch M4B",
+          formats: ["m4b"],
+          zipSplitMp3: false,
+          bitrateKbps: 96,
+          sidecars: {
+            chaptersTxt: false,
+            cueSheet: false,
+            metadataJson: true,
+            coverJpg: false,
+          },
+        },
+        audio: {
+          normalizeLufs: settings.defaultLufsTarget,
+          trimSilence: false,
+          voicePreset: null,
+          speedFactor: 1.0,
+        },
+      });
+      recordHistory(
+        "watch",
+        "Ran Watch Folder Scan",
+        `Processed ${runs.length} book(s) in "${rule.name}"`
+      );
+      notify(
+        runs.length > 0
+          ? `Processed ${runs.length} book(s) into Outbox.`
+          : `No new audiobooks found in "${rule.inbox}".`
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Watch scan failed.");
     }
   }
 
@@ -1123,22 +1194,23 @@ export function App() {
                   type="button"
                   className="btn btn-primary"
                   onClick={() => {
-                    const prior = watchRules;
-                    const created: WatchRuleItem = {
-                      id: `watch-${crypto.randomUUID()}`,
-                      name: `Watch Rule ${watchRules.length + 1}`,
-                      inbox: "~/Audiobooks/Inbox",
-                      outbox: "~/Audiobooks/Outbox",
-                      enabled: true,
-                    };
-                    setWatchRules([...watchRules, created]);
-                    recordHistory(
-                      "watch",
-                      "Added Watch Rule",
-                      `${created.inbox} -> ${created.outbox}`,
-                      prior
-                    );
-                    notify(`Added "${created.name}".`);
+                    void (async () => {
+                      const inboxPick = await ipc.pickFolder();
+                      const outboxPick = inboxPick ? await ipc.pickFolder() : null;
+                      const created: WatchRuleItem = {
+                        id: `watch-${crypto.randomUUID()}`,
+                        name: `Watch Rule ${watchRules.length + 1}`,
+                        inbox: inboxPick?.[0] ?? "~/Audiobooks/Inbox",
+                        outbox: outboxPick?.[0] ?? "~/Audiobooks/Outbox",
+                        enabled: true,
+                      };
+                      updateWatchRules(
+                        [...watchRules, created],
+                        "Added Watch Rule",
+                        `${created.inbox} -> ${created.outbox}`
+                      );
+                      notify(`Added "${created.name}".`);
+                    })();
                   }}
                 >
                   <Plus size={15} />
@@ -1176,11 +1248,31 @@ export function App() {
                         </p>
                       </div>
                       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                        <span
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => void handleRunWatchNow(rule)}
+                        >
+                          Scan Inbox Now
+                        </button>
+                        <button
+                          type="button"
                           className={`pill ${rule.enabled ? "pill-active" : ""}`}
+                          style={{ cursor: "pointer" }}
+                          onClick={() =>
+                            updateWatchRules(
+                              watchRules.map((r) =>
+                                r.id === rule.id
+                                  ? { ...r, enabled: !r.enabled }
+                                  : r
+                              ),
+                              "Toggled Watch Rule",
+                              `${rule.name} ${rule.enabled ? "paused" : "resumed"}`
+                            )
+                          }
                         >
                           {rule.enabled ? "Watching" : "Paused"}
-                        </span>
+                        </button>
                         <button
                           type="button"
                           className="btn btn-sm"
@@ -1194,16 +1286,11 @@ export function App() {
                               rollbackHint:
                                 "You can restore this rule from Watch Folders History.",
                               onConfirm: () => {
-                                const prior = watchRules;
-                                setWatchRules(
-                                  watchRules.filter((r) => r.id !== rule.id)
-                                );
                                 setConfirmState(null);
-                                recordHistory(
-                                  "watch",
+                                updateWatchRules(
+                                  watchRules.filter((r) => r.id !== rule.id),
                                   "Removed Watch Rule",
-                                  `Removed "${rule.name}"`,
-                                  prior
+                                  `Removed "${rule.name}"`
                                 );
                                 notify(`Removed "${rule.name}".`);
                               },

@@ -1,16 +1,17 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use prodio_core::{
     apply_metadata_profile, assemble_volume, auto_split_chapters, clean_slate_strip_tags,
     exclude_broken, export_multi, extract_waveform_peaks, fetch_cover_candidates,
-    fetch_metadata_candidates, plan_export, render_square_cover, scan_paths, test_llm_connection,
-    BatchQueue, Book, Chapter, ConnectionTestReport, CoverCandidate, CoverRecipe, ExportPlan,
-    ExportProgress, ExportRequest, IngestReport, IntroOutroBinding, JobState, JobStatus,
-    LlmProviderConfig, Metadata, MetadataCandidate, MetadataProfile, MultiExportReport,
-    MultiExportRequest, OsKeyringStore, Project, ReqwestHttpTransport, SearchProviderKind,
-    SecretStore, SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle, WaveformPeaks,
-    WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
+    fetch_metadata_candidates, plan_export, process_inbox_once, render_square_cover, scan_paths,
+    test_llm_connection, BatchQueue, Book, Chapter, ConnectionTestReport, CoverCandidate,
+    CoverRecipe, ExportPlan, ExportProgress, ExportRequest, IngestReport, IntroOutroBinding,
+    JobState, JobStatus, LlmProviderConfig, Metadata, MetadataCandidate, MetadataProfile,
+    MultiExportReport, MultiExportRequest, OsKeyringStore, Project, ReqwestHttpTransport,
+    SearchProviderKind, SecretStore, SilenceSplitConfig, VolumeAssembly, VolumeChapterStyle,
+    WatchRule, WatchRunRecord, WaveformPeaks, WhisperCliTranscriber, ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -49,6 +50,7 @@ pub struct QueueSnapshot {
 
 struct AppState {
     queue: Arc<BatchQueue>,
+    watch_processed: Arc<Mutex<HashSet<PathBuf>>>,
 }
 
 #[tauri::command]
@@ -283,6 +285,28 @@ fn delete_provider_api_key(provider_id: String) -> Result<(), ApiError> {
 }
 
 #[tauri::command]
+async fn run_watch_rule_once(
+    rule: WatchRule,
+    state: State<'_, AppState>,
+) -> Result<Vec<WatchRunRecord>, ApiError> {
+    let processed = Arc::clone(&state.watch_processed);
+    let runs = tokio::task::spawn_blocking(move || -> Result<Vec<WatchRunRecord>, ApiError> {
+        let mut guard = processed.lock().map_err(|e| ApiError {
+            code: "LOCK_ERROR".to_string(),
+            message: e.to_string(),
+        })?;
+        let res = process_inbox_once(&rule, &mut guard)?;
+        Ok(res)
+    })
+    .await
+    .map_err(|e| ApiError {
+        code: "JOIN_ERROR".to_string(),
+        message: e.to_string(),
+    })??;
+    Ok(runs)
+}
+
+#[tauri::command]
 async fn find_cover_candidates(query: String) -> Result<Vec<CoverCandidate>, ApiError> {
     let results = tokio::task::spawn_blocking(move || -> Result<Vec<CoverCandidate>, ApiError> {
         let transport = ReqwestHttpTransport::new()?;
@@ -348,6 +372,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState {
             queue: Arc::new(BatchQueue::new(default_threads)),
+            watch_processed: Arc::new(Mutex::new(HashSet::new())),
         })
         .invoke_handler(tauri::generate_handler![
             get_app_info,
@@ -373,6 +398,7 @@ pub fn run() {
             save_provider_api_key,
             has_provider_api_key,
             delete_provider_api_key,
+            run_watch_rule_once,
             find_cover_candidates,
             fetch_book_metadata,
             test_provider_connection,

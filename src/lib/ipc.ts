@@ -254,6 +254,24 @@ export interface MultiExportRequest {
   profile: MultiExportProfile;
 }
 
+export interface WatchRule {
+  id: string;
+  name: string;
+  inboxDir: string;
+  outboxDir: string;
+  enabled: boolean;
+  settleDelayMs: number;
+  metadataProfile?: MetadataProfile | null;
+  exportProfile: MultiExportProfile;
+  audio: AudioProcessingOptions;
+}
+
+export interface WatchRunRecord {
+  ruleId: string;
+  sourceName: string;
+  artifacts: string[];
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -654,5 +672,12 @@ export const ipc = {
       return crypto.randomUUID();
     }
     return invoke<string>("enqueue_export_job", { label, request });
+  },
+
+  async runWatchRuleOnce(rule: WatchRule): Promise<WatchRunRecord[]> {
+    if (!isTauriRuntime()) {
+      return [];
+    }
+    return invoke<WatchRunRecord[]>("run_watch_rule_once", { rule });
   },
 };
