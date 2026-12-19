@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
-use prodio_core::Project;
+use prodio_core::{scan_paths, Project};
 
 #[derive(Debug, Parser)]
 #[command(name = "prodio", about = "Headless Prodio audiobook packaging CLI")]
@@ -22,6 +22,8 @@ enum Commands {
     },
     /// Inspect an existing .abproj project file as JSON
     Inspect { path: PathBuf },
+    /// Scan folders, audio files, or .zip archives and print pre-flight JSON report
+    Scan { paths: Vec<PathBuf> },
 }
 
 fn main() -> Result<()> {
@@ -35,6 +37,10 @@ fn main() -> Result<()> {
         Commands::Inspect { path } => {
             let project = Project::load_from_path(&path)?;
             println!("{}", serde_json::to_string_pretty(&project)?);
+        }
+        Commands::Scan { paths } => {
+            let report = scan_paths(&paths)?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
         }
     }
     Ok(())

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use prodio_core::{Project, ABPROJ_SCHEMA_VERSION};
+use prodio_core::{exclude_broken, scan_paths, IngestReport, Project, ABPROJ_SCHEMA_VERSION};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
@@ -53,6 +53,18 @@ fn load_project(path: String) -> Result<Project, ApiError> {
     Ok(project)
 }
 
+#[tauri::command]
+fn scan_inputs(paths: Vec<String>) -> Result<IngestReport, ApiError> {
+    let pb: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    let report = scan_paths(&pb)?;
+    Ok(report)
+}
+
+#[tauri::command]
+fn exclude_broken_inputs(report: IngestReport) -> IngestReport {
+    exclude_broken(&report)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -61,6 +73,8 @@ pub fn run() {
             create_project,
             save_project,
             load_project,
+            scan_inputs,
+            exclude_broken_inputs,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Prodio desktop application");

@@ -1,14 +1,19 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import App from "./App";
+import { ipc } from "./lib/ipc";
 
-describe("Prodio Walking Skeleton", () => {
+describe("Prodio Studio", () => {
   it("renders all 5 primary navigation destinations and Studio drop zone", async () => {
     render(<App />);
 
     expect(screen.getByRole("button", { name: "Studio" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Intros & Templates" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Watch Folders" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Intros & Templates" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Watch Folders" })
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Queue" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
     expect(screen.getByTestId("studio-drop-zone")).toBeInTheDocument();
@@ -23,5 +28,55 @@ describe("Prodio Walking Skeleton", () => {
         "Untitled Audiobook Project (0 books)"
       );
     });
+  });
+
+  it("scans a folder, shows Pre-Flight Integrity Drawer on issues, and excludes broken files", async () => {
+    const scanSpy = vi.spyOn(ipc, "scanInputs").mockResolvedValueOnce({
+      grouping: "singleBook",
+      issues: [],
+      books: [
+        {
+          id: "b1",
+          title: "Dune",
+          grouping: "singleBook",
+          tracks: [
+            {
+              path: "/books/Dune/Chapter 1.wav",
+              title: "Chapter 1",
+              sizeBytes: 2048,
+              durationMs: 60000,
+            },
+          ],
+          issues: [
+            {
+              kind: "zeroByteFile",
+              path: "/books/Dune/Chapter 2.wav",
+              message: "Zero-byte audio file",
+              isFatal: true,
+            },
+          ],
+        },
+      ],
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Folder or archive path"), {
+      target: { value: "/books/Dune" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Scan Folder" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("preflight-drawer")).toBeInTheDocument();
+      expect(screen.getByTestId("scanned-books-grid")).toHaveTextContent(
+        "Dune"
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Exclude Broken" }));
+    await waitFor(() => {
+      expect(screen.queryByTestId("preflight-drawer")).not.toBeInTheDocument();
+    });
+
+    scanSpy.mockRestore();
   });
 });

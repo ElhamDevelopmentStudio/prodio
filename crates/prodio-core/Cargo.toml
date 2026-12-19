@@ -5,10 +5,16 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lofty.workspace = true
+natord.workspace = true
+rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+symphonia.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
+walkdir.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

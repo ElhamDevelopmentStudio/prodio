@@ -57,6 +57,50 @@ export interface AppInfo {
   schemaVersion: number;
 }
 
+export type IngestGrouping = "singleBook" | "multiDisc" | "batch";
+
+export type IngestIssueKind =
+  | "zeroByteFile"
+  | "corruptStream"
+  | "bitrateMismatch"
+  | "sampleRateMismatch"
+  | "duplicateChapterTitle"
+  | "unsupportedArchive";
+
+export interface IngestIssue {
+  kind: IngestIssueKind;
+  path: string;
+  message: string;
+  isFatal: boolean;
+}
+
+export interface ScannedTrack {
+  path: string;
+  title: string;
+  sizeBytes: number;
+  durationMs: number;
+  sampleRate?: number | null;
+  bitrateKbps?: number | null;
+  discNumber?: number | null;
+  trackNumber?: number | null;
+  codec?: string | null;
+}
+
+export interface ScannedBook {
+  id: string;
+  title: string;
+  grouping: IngestGrouping;
+  tracks: ScannedTrack[];
+  issues: IngestIssue[];
+}
+
+export interface IngestReport {
+  grouping: IngestGrouping;
+  books: ScannedBook[];
+  issues: IngestIssue[];
+  extractedDir?: string | null;
+}
+
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -91,5 +135,45 @@ export const ipc = {
 
   async loadProject(path: string): Promise<Project> {
     return invoke<Project>("load_project", { path });
+  },
+
+  async scanInputs(paths: string[]): Promise<IngestReport> {
+    if (!isTauriRuntime()) {
+      return {
+        grouping: "singleBook",
+        books: paths.map((p, idx) => ({
+          id: `preview-${idx}`,
+          title: p.split("/").pop() || "Imported Book",
+          grouping: "singleBook",
+          tracks: [
+            {
+              path: `${p}/Chapter 1.mp3`,
+              title: "Chapter 1",
+              sizeBytes: 1024,
+              durationMs: 60_000,
+              sampleRate: 44100,
+              bitrateKbps: 128,
+            },
+          ],
+          issues: [],
+        })),
+        issues: [],
+      };
+    }
+    return invoke<IngestReport>("scan_inputs", { paths });
+  },
+
+  async excludeBrokenInputs(report: IngestReport): Promise<IngestReport> {
+    if (!isTauriRuntime()) {
+      return {
+        ...report,
+        issues: report.issues.filter((i) => !i.isFatal),
+        books: report.books.map((b) => ({
+          ...b,
+          issues: b.issues.filter((i) => !i.isFatal),
+        })),
+      };
+    }
+    return invoke<IngestReport>("exclude_broken_inputs", { report });
   },
 };

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ipc, type AppInfo, type Project } from "./lib/ipc";
+import { ipc, type AppInfo, type IngestReport, type Project } from "./lib/ipc";
 
 export type NavSection =
   | "studio"
@@ -41,6 +41,9 @@ export function App() {
   const [section, setSection] = useState<NavSection>("studio");
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [project, setProject] = useState<Project | null>(null);
+  const [pathInput, setPathInput] = useState("");
+  const [ingestReport, setIngestReport] = useState<IngestReport | null>(null);
+  const [showPreflight, setShowPreflight] = useState(false);
 
   useEffect(() => {
     void ipc.getAppInfo().then(setAppInfo);
@@ -50,6 +53,28 @@ export function App() {
     const created = await ipc.createProject("Untitled Audiobook Project");
     setProject(created);
   }
+
+  async function handleScanPath() {
+    const trimmed = pathInput.trim();
+    if (!trimmed) return;
+    const report = await ipc.scanInputs([trimmed]);
+    setIngestReport(report);
+    const totalIssues =
+      report.issues.length +
+      report.books.reduce((sum, b) => sum + b.issues.length, 0);
+    setShowPreflight(totalIssues > 0);
+  }
+
+  async function handleExcludeBroken() {
+    if (!ingestReport) return;
+    const cleaned = await ipc.excludeBrokenInputs(ingestReport);
+    setIngestReport(cleaned);
+    setShowPreflight(false);
+  }
+
+  const allIssues = ingestReport
+    ? [...ingestReport.issues, ...ingestReport.books.flatMap((b) => b.issues)]
+    : [];
 
   return (
     <div className="app-shell">
@@ -75,7 +100,9 @@ export function App() {
 
         <div style={{ marginTop: "auto", padding: "0 8px" }}>
           <p className="muted mono">
-            {appInfo ? `v${appInfo.version} · abproj v${appInfo.schemaVersion}` : "Loading…"}
+            {appInfo
+              ? `v${appInfo.version} · abproj v${appInfo.schemaVersion}`
+              : "Loading…"}
           </p>
         </div>
       </aside>
@@ -93,7 +120,11 @@ export function App() {
             )}
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" className="btn btn-primary" onClick={handleNewProject}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleNewProject}
+            >
               New .abproj
             </button>
           </div>
@@ -101,15 +132,125 @@ export function App() {
 
         <section className="content">
           {section === "studio" && (
-            <div className="drop-zone" data-testid="studio-drop-zone">
-              <ProdioGlyph size={44} />
-              <h2 style={{ fontSize: 16, fontWeight: 600 }}>
-                Drop audiobook folders, .m4b, or .zip/.rar here
-              </h2>
-              <p className="muted">
-                Non-destructive packaging workspace. Source audio is never modified in place.
-              </p>
-            </div>
+            <>
+              <div className="drop-zone" data-testid="studio-drop-zone">
+                <ProdioGlyph size={44} />
+                <h2 style={{ fontSize: 16, fontWeight: 600 }}>
+                  Drop audiobook folders, .m4b, or .zip/.rar here
+                </h2>
+                <p className="muted">
+                  Non-destructive packaging workspace. Source audio is never
+                  modified in place.
+                </p>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 8,
+                    marginTop: 8,
+                    width: "100%",
+                    maxWidth: 520,
+                  }}
+                >
+                  <input
+                    type="text"
+                    aria-label="Folder or archive path"
+                    placeholder="/path/to/audiobook-folder or .zip"
+                    value={pathInput}
+                    onChange={(e) => setPathInput(e.target.value)}
+                    style={{
+                      flex: 1,
+                      padding: "8px 12px",
+                      borderRadius: 8,
+                      border: "1px solid var(--border-hairline)",
+                      fontFamily: "var(--font-mono)",
+                      fontSize: 12,
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleScanPath}
+                  >
+                    Scan Folder
+                  </button>
+                </div>
+              </div>
+
+              {showPreflight && allIssues.length > 0 && (
+                <div
+                  className="card"
+                  data-testid="preflight-drawer"
+                  style={{ borderColor: "#0a0a0a" }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginBottom: 10,
+                    }}
+                  >
+                    <strong style={{ fontSize: 14 }}>
+                      Pre-Flight Integrity Audit ({allIssues.length} issues)
+                    </strong>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={handleExcludeBroken}
+                      >
+                        Exclude Broken
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => setShowPreflight(false)}
+                      >
+                        Proceed Anyway
+                      </button>
+                    </div>
+                  </div>
+                  <ul style={{ paddingLeft: 18, fontSize: 13 }}>
+                    {allIssues.map((issue, i) => (
+                      <li key={i} style={{ marginBottom: 4 }}>
+                        <span className="mono">[{issue.kind}]</span>{" "}
+                        {issue.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {ingestReport && ingestReport.books.length > 0 && (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
+                    gap: 12,
+                  }}
+                  data-testid="scanned-books-grid"
+                >
+                  {ingestReport.books.map((book) => (
+                    <div key={book.id} className="card">
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                        }}
+                      >
+                        <strong style={{ fontSize: 14 }}>{book.title}</strong>
+                        <span className="muted mono">{book.grouping}</span>
+                      </div>
+                      <p className="muted mono" style={{ marginTop: 6 }}>
+                        {book.tracks.length} tracks · {book.issues.length}{" "}
+                        issues
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
           )}
 
           {section !== "studio" && (

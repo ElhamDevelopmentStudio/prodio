@@ -4,9 +4,9 @@
 
 **Blocked by:** 01: Walking Skeleton — Tauri v2 Monochrome Shell, Headless Core & `.abproj` Persistence
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Recursive scanner ingests folders, loose audio files, `.m4b`, and `.zip` archives (with archive abstraction ready for `.rar`) and classifies single book, multi-disc set, or batch
-- [ ] Natural numeric sorter places `Chapter 2` before `Chapter 10` and falls back to embedded disc/track tags via `lofty`
-- [ ] Pre-flight integrity checker (`symphonia` + `ffprobe` fallback) flags zero-byte files, corrupt headers, bitrate/sample-rate mismatches, and duplicate chapter titles
-- [ ] Studio UI supports drop/folder picker, renders grouped Book cards, and shows the Pre-Flight Integrity Drawer with `Exclude Broken` / `Proceed` actions
+- [x] Recursive scanner ingests folders, loose audio files, `.m4b`, and `.zip` archives (with archive abstraction ready for `.rar`) and classifies single book, multi-disc set, or batch
+- [x] Natural numeric sorter places `Chapter 2` before `Chapter 10` and falls back to embedded disc/track tags via `lofty`
+- [x] Pre-flight integrity checker (`symphonia` + `ffprobe` fallback) flags zero-byte files, corrupt headers, bitrate/sample-rate mismatches, and duplicate chapter titles
+- [x] Studio UI supports drop/folder picker, renders grouped Book cards, and shows the Pre-Flight Integrity Drawer with `Exclude Broken` / `Proceed` actions
