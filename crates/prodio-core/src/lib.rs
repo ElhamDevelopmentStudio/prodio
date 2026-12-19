@@ -6,8 +6,9 @@ pub mod queue;
 
 pub use error::{ProdioError, Result};
 pub use export::{
-    build_ffmetadata, export_m4b, parse_ffmpeg_progress, plan_export, AudioProcessingOptions,
-    ExportFormat, ExportMode, ExportPlan, ExportProgress, ExportRequest, ExportResult,
+    build_ffmetadata, export_m4b, export_multi, parse_ffmpeg_progress, plan_export,
+    AudioProcessingOptions, ExportFormat, ExportMode, ExportPlan, ExportProgress, ExportRequest,
+    ExportResult, MultiExportProfile, MultiExportReport, MultiExportRequest, SidecarOptions,
 };
 pub use ingest::{
     exclude_broken, scan_paths, IngestGrouping, IngestIssue, IngestIssueKind, IngestReport,

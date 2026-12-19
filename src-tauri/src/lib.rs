@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use prodio_core::{
-    exclude_broken, plan_export, scan_paths, BatchQueue, ExportPlan, ExportRequest, IngestReport,
-    JobStatus, Project, ABPROJ_SCHEMA_VERSION,
+    exclude_broken, export_multi, plan_export, scan_paths, BatchQueue, ExportPlan, ExportRequest,
+    IngestReport, JobStatus, MultiExportReport, MultiExportRequest, Project, ABPROJ_SCHEMA_VERSION,
 };
 use serde::Serialize;
 use tauri::State;
@@ -88,6 +88,12 @@ fn plan_export_cmd(request: ExportRequest) -> ExportPlan {
 }
 
 #[tauri::command]
+fn run_multi_export(request: MultiExportRequest) -> Result<MultiExportReport, ApiError> {
+    let report = export_multi(&request)?;
+    Ok(report)
+}
+
+#[tauri::command]
 fn get_queue_snapshot(state: State<'_, AppState>) -> QueueSnapshot {
     QueueSnapshot {
         max_threads: state.queue.max_threads(),
@@ -139,6 +145,7 @@ pub fn run() {
             scan_inputs,
             exclude_broken_inputs,
             plan_export_cmd,
+            run_multi_export,
             get_queue_snapshot,
             enqueue_job,
             set_queue_paused,
