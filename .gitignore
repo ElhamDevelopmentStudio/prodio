@@ -1,0 +1,22 @@
+# Rust / Cargo
+/target/
+/src-tauri/target/
+/crates/**/target/
+**/*.rs.bk
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+*.local
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Temp / Sidecar downloads
+*.tmp
+*.log

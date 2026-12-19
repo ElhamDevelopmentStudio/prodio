@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Prodio logo mark">
+  <title>Prodio</title>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#0A0A0A"/>
+  <g fill="#FAFAFA">
+    <rect x="28" y="28" width="14" height="72" rx="7"/>
+    <rect x="50" y="28" width="12" height="44" rx="6"/>
+    <rect x="70" y="34" width="12" height="32" rx="6"/>
+    <rect x="90" y="43" width="10" height="14" rx="5"/>
+  </g>
+</svg>

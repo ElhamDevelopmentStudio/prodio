@@ -1,0 +1,18 @@
+{
+  "skills": {
+    "icm-architect": {
+      "computedHash": "e780a66adf7643d3e13649d4abb85cac84491f265595f3b618a4b5f012522e60",
+      "skillPath": "SKILL.md",
+      "source": "RinDig/icm-architect",
+      "sourceType": "github"
+    },
+    "ux-flow": {
+      "commit": "5b4fbf65b3449b57bbb6f6d299eb2435c5fe96dc",
+      "computedHash": "25788dd040c0b0b80b421367decb58c85560389435d8c89d353eb943537acba2",
+      "skillPath": "skills/ux-flow/SKILL.md",
+      "source": "sickn33/agentic-awesome-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
