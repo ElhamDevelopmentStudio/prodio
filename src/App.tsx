@@ -3,6 +3,7 @@ import {
   Books,
   ClockCounterClockwise,
   FileAudio,
+  FloppyDisk,
   FolderOpen,
   Folders,
   GearSix,
@@ -17,6 +18,7 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
+import { BookInspector } from "./components/BookInspector";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { HistoryDrawer } from "./components/HistoryDrawer";
 import {
@@ -33,9 +35,11 @@ import {
 import {
   ipc,
   isTauriRuntime,
+  type Book,
   type IngestReport,
   type Project,
   type QueueSnapshot,
+  type ScannedBook,
 } from "./lib/ipc";
 
 interface TemplateItem {
@@ -89,6 +93,8 @@ const NAV_ITEMS: Array<{
 export function App() {
   const [section, setSection] = useState<FeatureScope>("studio");
   const [project, setProject] = useState<Project | null>(null);
+  const [projectPath, setProjectPath] = useState<string | null>(null);
+  const [activeBookId, setActiveBookId] = useState<string | null>(null);
 
   // Studio state
   const [pathInput, setPathInput] = useState("");
@@ -187,6 +193,36 @@ export function App() {
     };
   }, []);
 
+  function scannedToBook(scanned: ScannedBook): Book {
+    let cursorMs = 0;
+    const chapters = scanned.tracks.map((t, idx) => {
+      const dur = Math.max(t.durationMs, 100);
+      const ch = {
+        id: `${scanned.id}-ch-${idx + 1}`,
+        title: t.title,
+        startMs: cursorMs,
+        endMs: cursorMs + dur,
+      };
+      cursorMs += dur;
+      return ch;
+    });
+    return {
+      id: scanned.id,
+      title: scanned.title,
+      sources: scanned.tracks.map((t) => ({
+        path: t.path,
+        sizeBytes: t.sizeBytes,
+        durationMs: t.durationMs,
+        sha256: null,
+      })),
+      chapters,
+      metadata: {
+        title: scanned.title,
+        genres: [],
+      },
+    };
+  }
+
   async function runScan(paths: string[]) {
     if (paths.length === 0) return;
     setIsScanning(true);
@@ -195,6 +231,22 @@ export function App() {
     try {
       const report = await ipc.scanInputs(paths);
       setIngestReport(report);
+      const scannedBooks = report.books.map(scannedToBook);
+      setProject((prev) => {
+        const base: Project = prev ?? {
+          schemaVersion: 1,
+          id: crypto.randomUUID(),
+          name: report.books[0]?.title || "Untitled Audiobook Project",
+          books: [],
+          volumes: [],
+        };
+        const existingIds = new Set(base.books.map((b) => b.id));
+        const merged = [
+          ...base.books,
+          ...scannedBooks.filter((b) => !existingIds.has(b.id)),
+        ];
+        return { ...base, books: merged };
+      });
       const totalIssues =
         report.issues.length +
         report.books.reduce((sum, b) => sum + b.issues.length, 0);
@@ -254,6 +306,8 @@ export function App() {
     try {
       const created = await ipc.createProject("Untitled Audiobook Project");
       setProject(created);
+      setProjectPath(null);
+      setActiveBookId(null);
       recordHistory(
         "studio",
         "Created Project",
@@ -266,6 +320,72 @@ export function App() {
         err instanceof Error ? err.message : "Could not create project."
       );
     }
+  }
+
+  async function handleOpenProject() {
+    try {
+      const picked = await ipc.pickProjectToOpen();
+      if (!picked) {
+        if (!isTauriRuntime()) {
+          notify("Native .abproj file picker opens in the desktop app.");
+        }
+        return;
+      }
+      const loaded = await ipc.loadProject(picked);
+      const prior = project;
+      setProject(loaded);
+      setProjectPath(picked);
+      setActiveBookId(null);
+      recordHistory(
+        "studio",
+        "Opened Project",
+        `Loaded "${loaded.name}" from ${picked}`,
+        prior
+      );
+      notify(`Opened "${loaded.name}".`);
+    } catch (err) {
+      setStudioError(
+        err instanceof Error ? err.message : "Could not open .abproj file."
+      );
+    }
+  }
+
+  async function handleSaveProject() {
+    if (!project) return;
+    try {
+      let targetPath = projectPath;
+      if (!targetPath) {
+        targetPath = await ipc.pickProjectSavePath(project.name);
+        if (!targetPath) {
+          if (!isTauriRuntime()) {
+            notify("Project saved (preview mode).");
+          }
+          return;
+        }
+      }
+      await ipc.saveProject(project, targetPath);
+      setProjectPath(targetPath);
+      recordHistory(
+        "studio",
+        "Saved Project",
+        `Saved "${project.name}" to ${targetPath}`
+      );
+      notify(`Saved "${project.name}".`);
+    } catch (err) {
+      setStudioError(
+        err instanceof Error ? err.message : "Could not save .abproj file."
+      );
+    }
+  }
+
+  function handleUpdateBook(updated: Book, action: string, detail: string) {
+    if (!project) return;
+    const prior = project;
+    setProject({
+      ...project,
+      books: project.books.map((b) => (b.id === updated.id ? updated : b)),
+    });
+    recordHistory("studio", action, detail, prior);
   }
 
   function requestExcludeBroken() {
@@ -452,21 +572,57 @@ export function App() {
               )}
             </button>
             {section === "studio" && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void handleNewProject()}
-              >
-                <Plus size={15} weight="bold" />
-                New Project
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void handleOpenProject()}
+                >
+                  <FolderOpen size={15} />
+                  Open .abproj
+                </button>
+                {project && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void handleSaveProject()}
+                  >
+                    <FloppyDisk size={15} />
+                    Save .abproj
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void handleNewProject()}
+                >
+                  <Plus size={15} weight="bold" />
+                  New Project
+                </button>
+              </>
             )}
           </div>
         </header>
 
         <section className="content">
           <div className="page-container">
-          {section === "studio" && (
+          {section === "studio" &&
+            (() => {
+              const activeBook =
+                activeBookId && project
+                  ? project.books.find((b) => b.id === activeBookId) ?? null
+                  : null;
+              if (activeBook) {
+                return (
+                  <BookInspector
+                    book={activeBook}
+                    onBack={() => setActiveBookId(null)}
+                    onUpdateBook={handleUpdateBook}
+                    onEnqueueExport={(title) => void handleEnqueueBook(title)}
+                  />
+                );
+              }
+              return (
             <>
               {studioError && (
                 <div className="banner banner-error" role="alert">
@@ -685,6 +841,13 @@ export function App() {
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"
+                          onClick={() => setActiveBookId(book.id)}
+                        >
+                          Open Inspector
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
                           onClick={() => void handleEnqueueBook(book.title)}
                         >
                           Queue M4B Export
@@ -695,7 +858,8 @@ export function App() {
                 </div>
               )}
             </>
-          )}
+              );
+            })()}
 
           {section === "templates" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>

@@ -177,4 +177,29 @@ describe("Prodio Studio", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("opens a scanned book in the 5-tab Book Inspector and navigates back to Studio", async () => {
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Folder or archive path"), {
+      target: { value: "/books/Dune" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Scan Path" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Open Inspector" })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Open Inspector" }));
+    expect(screen.getByTestId("book-inspector")).toBeInTheDocument();
+    expect(screen.getByTestId("inspector-tab-tracks")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Chapters & Timeline/i }));
+    expect(screen.getByTestId("inspector-tab-chapters")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Metadata & AI/i }));
+    expect(screen.getByTestId("inspector-tab-metadata")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to Studio" }));
+    expect(screen.getByTestId("studio-drop-zone")).toBeInTheDocument();
+  });
 });

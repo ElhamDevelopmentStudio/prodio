@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 
 export interface SourceFile {
   path: string;
@@ -164,7 +164,42 @@ export const ipc = {
   },
 
   async loadProject(path: string): Promise<Project> {
+    if (!isTauriRuntime()) {
+      return {
+        schemaVersion: 1,
+        id: crypto.randomUUID(),
+        name: path.split("/").pop()?.replace(/\.abproj$/i, "") || "Opened Project",
+        books: [],
+        volumes: [],
+      };
+    }
     return invoke<Project>("load_project", { path });
+  },
+
+  async pickProjectToOpen(): Promise<string | null> {
+    if (!isTauriRuntime()) {
+      return null;
+    }
+    const selected = await open({
+      directory: false,
+      multiple: false,
+      title: "Open Prodio Project (.abproj)",
+      filters: [{ name: "Prodio Project", extensions: ["abproj", "json"] }],
+    });
+    if (!selected) return null;
+    return Array.isArray(selected) ? selected[0] ?? null : selected;
+  },
+
+  async pickProjectSavePath(defaultName: string): Promise<string | null> {
+    if (!isTauriRuntime()) {
+      return null;
+    }
+    const safeName = defaultName.replace(/[^a-zA-Z0-9 _-]/g, "").trim() || "project";
+    return save({
+      title: "Save Prodio Project (.abproj)",
+      defaultPath: `${safeName}.abproj`,
+      filters: [{ name: "Prodio Project", extensions: ["abproj"] }],
+    });
   },
 
   async pickFolder(): Promise<string[] | null> {
